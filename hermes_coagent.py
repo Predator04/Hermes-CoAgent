@@ -766,6 +766,7 @@ from routes_auth_audit import register_routes as reg_auth_audit
 from routes_network_ports import register_routes as reg_network_ports
 from routes_windows import register_routes as reg_windows
 from routes_recyclebin import register_routes as reg_recyclebin
+from routes_window_wait import register_routes as reg_window_wait
 
 try:
     from routes_pixel import register_routes as reg_pixel
@@ -1366,6 +1367,7 @@ reg_auth_audit(app, state, require_auth)
 reg_network_ports(app, state, require_auth)
 reg_windows(app, state, require_auth)
 reg_recyclebin(app, state, require_auth)
+reg_window_wait(app, state, require_auth)
 if PIXEL_AVAILABLE:
     reg_pixel(app, state, require_auth)
     features["screen_pixel"] = True
