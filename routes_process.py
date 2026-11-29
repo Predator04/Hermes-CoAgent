@@ -50,7 +50,8 @@ def _window_titles_by_pid():
     try:
         import ctypes
         from ctypes import wintypes
-        user32 = ctypes.windll.user32
+        import win32_bindings
+        user32 = win32_bindings.user32()
 
         enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 

@@ -9,6 +9,7 @@ import ctypes.wintypes
 
 from flask import Blueprint, jsonify, request
 
+import win32_bindings
 from shared import _wrap_registered_blueprint_routes, _json_body  # noqa: F401
 
 bp = Blueprint("windows", __name__)
@@ -73,7 +74,7 @@ def _truthy(value):
 
 def _enum_all_windows():
     """Return a list of raw window dicts for every top-level window."""
-    user32 = ctypes.windll.user32
+    user32 = win32_bindings.user32()
     results = []
 
     WNDENUMPROC = ctypes.WINFUNCTYPE(
@@ -109,8 +110,8 @@ def _enum_all_windows():
 
 def _activate_hwnd(hwnd):
     """Restore if minimised, then bring to foreground using AttachThreadInput."""
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
+    user32 = win32_bindings.user32()
+    kernel32 = win32_bindings.kernel32()
 
     if bool(user32.IsIconic(hwnd)):
         user32.ShowWindow(hwnd, SW_RESTORE)
@@ -158,7 +159,7 @@ def route_window_activate():
         if raw_hwnd is None and not title_query:
             return jsonify({"ok": False, "error": "provide hwnd or title", "code": "BAD_REQUEST"}), 400
 
-        user32 = ctypes.windll.user32
+        user32 = win32_bindings.user32()
 
         if raw_hwnd is not None:
             try:
