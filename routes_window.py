@@ -15,6 +15,7 @@ import time
 
 from flask import Blueprint, jsonify, request
 
+import win32_bindings
 from shared import COAGENT_DIR  # noqa: F401  (kept per route convention)
 
 window_bp = Blueprint("window", __name__)
@@ -32,16 +33,17 @@ def _json_body():
 def _enum_windows():
     """Return a list of (hwnd, title, pid) for all windows with a non-empty title."""
     windows = []
+    user32 = win32_bindings.user32()
 
     def _enum_cb(hwnd, _lparam):
-        length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+        length = user32.GetWindowTextLengthW(hwnd)
         if length > 0:
             buff = ctypes.create_unicode_buffer(length + 1)
-            ctypes.windll.user32.GetWindowTextW(hwnd, buff, length + 1)
+            user32.GetWindowTextW(hwnd, buff, length + 1)
             title = buff.value
             if title.strip():
                 pid = ctypes.c_ulong()
-                ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
                 windows.append((int(hwnd), title, int(pid.value)))
         return True
 
@@ -49,7 +51,7 @@ def _enum_windows():
         ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM
     )
     cb = WNDENUMPROC(_enum_cb)
-    ctypes.windll.user32.EnumWindows(cb, 0)
+    user32.EnumWindows(cb, 0)
     return windows
 
 
@@ -111,12 +113,13 @@ def _handle(selector_action):
 
     if selector_action == "close":
         # Graceful WM_CLOSE; poll briefly to confirm actual closure.
-        ctypes.windll.user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        user32 = win32_bindings.user32()
+        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
         closed = False
         deadline = time.monotonic() + 2.0
         while time.monotonic() < deadline:
             time.sleep(0.05)
-            if not ctypes.windll.user32.IsWindow(hwnd):
+            if not user32.IsWindow(hwnd):
                 closed = True
                 break
         return jsonify({
@@ -132,7 +135,7 @@ def _handle(selector_action):
         "maximize": SW_MAXIMIZE,
         "restore": SW_RESTORE,
     }[selector_action]
-    ctypes.windll.user32.ShowWindow(hwnd, sw_cmd)
+    win32_bindings.user32().ShowWindow(hwnd, sw_cmd)
     return jsonify({
         "status": "ok",
         "action": selector_action,
