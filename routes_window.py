@@ -107,9 +107,10 @@ def _find_target():
 
 def _handle(selector_action):
     """Shared handler for close/minimize/maximize/restore."""
-    (hwnd, title, pid), _ctx, err = _find_target()
+    match, _ctx, err = _find_target()
     if err is not None:
         return jsonify(err[0]), err[1]
+    hwnd, title, pid = match
 
     if selector_action == "close":
         # Graceful WM_CLOSE; poll briefly to confirm actual closure.
