@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.27] - 2026-12-14
+
+### Added
+
+- `GET /session/snapshot`: read-only snapshot of the open desktop — foreground
+  window, top-level windows (z-order, rect, minimized/maximized/foreground
+  flags, process name), and unique window-owning apps. No side effects; the
+  read half of a future save/restore. Reuses the existing `/session/*` module.
+- `/ocr/read` now accepts `line_mode: "y_overlap"` which groups words into
+  lines by vertical overlap instead of tesseract's coarse `line_num`.
+
 ## [8.56.26] - 2026-12-14
 
 ### Added

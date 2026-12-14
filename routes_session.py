@@ -431,12 +431,122 @@ def _start_session_monitor():
 # Routes
 # ---------------------------------------------------------------------------
 
+def _enumerate_session_windows():
+    """Enumerate top-level windows for a session snapshot (title, rect, z-order,
+    visible/minimized/maximized/foreground flags, class name). Excludes helper
+    classes and titleless/zero-size windows (same philosophy as /window/list)."""
+    try:
+        import ctypes
+        if not hasattr(ctypes, "windll"):
+            return []
+    except Exception:
+        return []
+    user32 = ctypes.windll.user32
+    fg_hwnd = user32.GetForegroundWindow()
+    windows = []
+    HELPER_CLASSES = ("gdi+", "desktopwindowxamlsource", "popuphost",
+                      "windows.ui.core.corewindow", "windowsinputexperiencewindow",
+                      "ime", "msctfimeui", "progman", "workerw")
+    HELPER_TITLES = ("io.getgrass.desktop-siw",)
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL,
+                                     ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+    def _cb(hwnd, _lp):
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buff = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buff, length + 1)
+        title = buff.value
+        if not title.strip():
+            return True
+        pid = ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        rect = ctypes.wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        if rect.right - rect.left <= 0 or rect.bottom - rect.top <= 0:
+            return True
+        cls_buff = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, cls_buff, 256)
+        cls_name = cls_buff.value.lower()
+        if any(hc in cls_name for hc in HELPER_CLASSES):
+            return True
+        if any(ht in title.lower() for ht in HELPER_TITLES):
+            return True
+        windows.append({
+            "hwnd": int(hwnd),
+            "pid": int(pid.value),
+            "title": title[:200],
+            "visible": bool(user32.IsWindowVisible(hwnd)),
+            "minimized": bool(user32.IsIconic(hwnd)),
+            "maximized": bool(user32.IsZoomed(hwnd)),
+            "foreground": bool(int(hwnd) == int(fg_hwnd)),
+            "class_name": cls_buff.value[:120],
+            "rect": {"left": rect.left, "top": rect.top,
+                     "right": rect.right, "bottom": rect.bottom},
+        })
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    for i, wnd in enumerate(windows):
+        wnd["z_order"] = i  # EnumWindows enumerates top-most -> bottom-most
+    return windows
+
+
+def _pid_names(pids):
+    mapping = {}
+    try:
+        import psutil
+        for pid in pids:
+            try:
+                mapping[pid] = psutil.Process(pid).name()
+            except Exception:
+                mapping[pid] = ""
+    except Exception:
+        pass
+    return mapping
+
+
 def register_routes(app, state, require_auth):
 
     @app.route("/session/state", methods=["GET"])
     @require_auth
     def route_session_state():
         return jsonify(_build_snapshot())
+
+    @app.route("/session/snapshot", methods=["GET"])
+    @require_auth
+    def route_session_snapshot():
+        """Read-only snapshot of the open desktop: foreground window, top-level
+        windows (z-order/rect/flags/proc), and the unique window-owning apps.
+        No side effects — intended as the read half of a future save/restore."""
+        windows = _enumerate_session_windows()
+        names = _pid_names(sorted({w["pid"] for w in windows}))
+        for w in windows:
+            w["proc"] = names.get(w["pid"], "")
+        fg = None
+        try:
+            from routes_mouse import _fg_window_info
+            fg = _fg_window_info()
+        except Exception:
+            pass
+        apps = {}
+        for w in windows:
+            pid = w["pid"]
+            app = apps.get(pid)
+            if app is None:
+                app = {"pid": pid, "name": w.get("proc", ""), "window_count": 0}
+                apps[pid] = app
+            app["window_count"] += 1
+        return jsonify({
+            "ok": True,
+            "timestamp": time.time(),
+            "foreground": fg,
+            "window_count": len(windows),
+            "app_count": len(apps),
+            "windows": windows,
+            "apps": sorted(apps.values(), key=lambda a: (-a["window_count"], a["name"].lower())),
+        })
 
     @app.route("/session/events", methods=["GET"])
     @require_auth

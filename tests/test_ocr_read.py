@@ -85,10 +85,24 @@ def test_ocr_read_tie_to_uia(monkeypatch):
     assert w["uia"]["name"] == "btn"
 
 
+def test_lines_from_y_overlap():
+    words = [
+        {"text": "Hello", "bounds": {"x": 0, "y": 10, "width": 50, "height": 20}},
+        {"text": "world", "bounds": {"x": 60, "y": 12, "width": 50, "height": 20}},
+        {"text": "second", "bounds": {"x": 0, "y": 40, "width": 50, "height": 20}},
+        {"text": "line", "bounds": {"x": 60, "y": 40, "width": 50, "height": 20}},
+    ]
+    lines = routes_ocr._lines_from_y_overlap(words)
+    assert len(lines) == 2
+    assert lines[0]["text"] == "Hello world"
+    assert lines[1]["text"] == "second line"
+
+
 def test_ocr_read_route(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(routes_ocr, "ocr_read_text",
-                        lambda fresh=False, lang=None, tie_to_uia=False: {"words": [], "lines": [], "text": ""})
+                        lambda fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract":
+                        {"words": [], "lines": [], "text": ""})
     app = Flask(__name__)
     routes_ocr.register_routes(app, SimpleNamespace(), require_auth=lambda f: f)
     d = app.test_client().post("/ocr/read", json={}).get_json()

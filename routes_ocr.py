@@ -705,9 +705,47 @@ def _uia_element_at_point(x, y, nodes):
     return best
 
 
-def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False):
+def _lines_from_y_overlap(words):
+    """Group OCR words into lines by vertical overlap (ignores tesseract line_num,
+    which is coarse on busy multi-window desktops)."""
+    ordered = sorted(words, key=lambda w: (w["bounds"]["y"], w["bounds"]["x"]))
+    groups = []  # {y1, y2, words}
+    for w in ordered:
+        b = w["bounds"]
+        y1, y2 = b["y"], b["y"] + b["height"]
+        placed = False
+        for g in groups:
+            overlap = min(g["y2"], y2) - max(g["y1"], y1)
+            if overlap > 0:
+                g["words"].append(w)
+                g["y1"] = min(g["y1"], y1)
+                g["y2"] = max(g["y2"], y2)
+                placed = True
+                break
+        if not placed:
+            groups.append({"y1": y1, "y2": y2, "words": [w]})
+    lines_out = []
+    groups.sort(key=lambda g: (g["y1"], min(w["bounds"]["x"] for w in g["words"])))
+    for idx, g in enumerate(groups):
+        ws = sorted(g["words"], key=lambda w: w["bounds"]["x"])
+        x1 = min(w["bounds"]["x"] for w in ws)
+        y1 = min(w["bounds"]["y"] for w in ws)
+        x2 = max(w["bounds"]["x"] + w["bounds"]["width"] for w in ws)
+        y2 = max(w["bounds"]["y"] + w["bounds"]["height"] for w in ws)
+        lines_out.append({
+            "line": idx,
+            "text": " ".join(w["text"] for w in ws),
+            "word_count": len(ws),
+            "bounds": {"x": x1, "y": y1, "width": x2 - x1, "height": y2 - y1},
+            "center": {"x": (x1 + x2) // 2, "y": (y1 + y2) // 2},
+        })
+    return lines_out
+
+
+def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract"):
     """Structured full-screen OCR: every word with its bounding box, plus
-    line-level aggregation (words grouped by tesseract line_num).
+    line-level aggregation (words grouped by tesseract line_num, or by vertical
+    y-overlap when line_mode="y_overlap").
 
     Returns {"words": [{text, confidence, center, bounds, line, block}],
              "lines": [{line, text, word_count, bounds, center}],
@@ -774,17 +812,20 @@ def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False):
         ln["y2"] = max(ln["y2"], y + h)
         text_parts.append(txt)
 
-    lines_out = []
-    for line_no in sorted(line_map, key=lambda l: (line_map[l]["y1"], line_map[l]["x1"])):
-        ln = line_map[line_no]
-        lines_out.append({
-            "line": ln["line"],
-            "text": " ".join(ln["words"]),
-            "word_count": len(ln["words"]),
-            "bounds": {"x": ln["x1"], "y": ln["y1"],
-                       "width": ln["x2"] - ln["x1"], "height": ln["y2"] - ln["y1"]},
-            "center": {"x": (ln["x1"] + ln["x2"]) // 2, "y": (ln["y1"] + ln["y2"]) // 2},
-        })
+    if line_mode == "y_overlap":
+        lines_out = _lines_from_y_overlap(words)
+    else:
+        lines_out = []
+        for line_no in sorted(line_map, key=lambda l: (line_map[l]["y1"], line_map[l]["x1"])):
+            ln = line_map[line_no]
+            lines_out.append({
+                "line": ln["line"],
+                "text": " ".join(ln["words"]),
+                "word_count": len(ln["words"]),
+                "bounds": {"x": ln["x1"], "y": ln["y1"],
+                           "width": ln["x2"] - ln["x1"], "height": ln["y2"] - ln["y1"]},
+                "center": {"x": (ln["x1"] + ln["x2"]) // 2, "y": (ln["y1"] + ln["y2"]) // 2},
+            })
     return {"words": words, "lines": lines_out, "text": " ".join(text_parts)}
 
 
@@ -1228,12 +1269,16 @@ def register_routes(app, state, require_auth):
         fresh = bool(d.get("fresh", False))
         lang = d.get("lang") or None
         tie_to_uia = bool(d.get("tie_to_uia", False))
-        result = ocr_read_text(fresh=fresh, lang=lang, tie_to_uia=tie_to_uia)
+        line_mode = str(d.get("line_mode") or "tesseract").strip().lower()
+        if line_mode not in ("tesseract", "y_overlap"):
+            line_mode = "tesseract"
+        result = ocr_read_text(fresh=fresh, lang=lang, tie_to_uia=tie_to_uia, line_mode=line_mode)
         result["ok"] = "error" not in result
         result["word_count"] = len(result.get("words", []))
         result["line_count"] = len(result.get("lines", []))
         result["lang"] = lang
         result["tie_to_uia"] = tie_to_uia
+        result["line_mode"] = line_mode
         return jsonify(result)
 
     @app.route("/visual/find", methods=["POST"])
