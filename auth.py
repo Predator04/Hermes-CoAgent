@@ -287,13 +287,16 @@ def require_auth(f):
             return f(*args, **kwargs)
         # Fail closed if auth is enabled but token is empty
         if not AUTH_TOKEN:
-            return jsonify({"error": "Server auth misconfigured (empty token)"}), 500
+            return jsonify({"ok": False, "error": "Server auth misconfigured (empty token)",
+                            "code": "INTERNAL_ERROR", "http": 500}), 500
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
-            return jsonify({"error": "Unauthorized - provide Bearer token"}), 401
+            return jsonify({"ok": False, "error": "Unauthorized - provide Bearer token",
+                            "code": "UNAUTHORIZED", "http": 401}), 401
         provided = auth_header[7:]
         if not secrets.compare_digest(provided, AUTH_TOKEN or ""):
-            return jsonify({"error": "Invalid token"}), 403
+            return jsonify({"ok": False, "error": "Invalid token",
+                            "code": "FORBIDDEN", "http": 403}), 403
         return f(*args, **kwargs)
     wrapper._hermes_auth_wrapped = True
     return wrapper

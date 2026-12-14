@@ -239,7 +239,8 @@ def _auth_gate():
             failures.append(now)
             should_throttle = len(failures) > _AUTH_FAIL_MAX
         if should_throttle:
-            resp = jsonify({"error": "too many failed auth attempts; slow down"})
+            resp = jsonify({"ok": False, "error": "too many failed auth attempts; slow down",
+                            "code": "TOO_MANY_REQUESTS", "http": 429})
             resp.status_code = 429
             resp.headers["Retry-After"] = str(_AUTH_FAIL_WINDOW)
             return resp
@@ -281,7 +282,9 @@ _MAX_BODY_SIZE = 16 * 1024 * 1024  # 16 MB
 @app.before_request
 def _check_body_size():
     if request.content_length and request.content_length > _MAX_BODY_SIZE:
-        return jsonify({"error": "Payload too large", "max_bytes": _MAX_BODY_SIZE}), 413
+        return jsonify({"ok": False, "error": "Payload too large",
+                        "code": "PAYLOAD_TOO_LARGE", "http": 413,
+                        "max_bytes": _MAX_BODY_SIZE}), 413
 
 # -- v7.3: Rate limiter (simple token bucket with TTL cleanup) ---
 _RATE_LIMITS = {}  # ip -> (tokens, last_refill)
@@ -330,7 +333,8 @@ def _rate_limit():
     if request.path in AUTH_EXEMPT_PATHS:
         return None
     if not _check_rate_limit():
-        return jsonify({"error": "Too many requests",
+        return jsonify({"ok": False, "error": "Too many requests",
+                        "code": "TOO_MANY_REQUESTS", "http": 429,
                         "retry_after": f"{1/_RATE_REFILL_PER_SEC:.1f}s"}), 429
 
 def _std_error(code, message, status, **details):
