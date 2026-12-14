@@ -33,7 +33,7 @@ def route_help():
                 "key_press": {"method": "POST", "path": "/key/press", "body": {"keys": ["ctrl", "c"], "require_foreground_pid": 1234}, "desc": "Press key combination. Optional require_foreground_title / require_foreground_pid guards (409 + keys_sent:0 on mismatch)"},
                 "screen": {"method": "GET", "path": "/screen", "desc": "Take screenshot (PNG bytes by default; ?quality=N for JPEG)"},
                 "fresh_screenshot": {"method": "GET", "path": "/screen/fresh", "desc": "Fresh full screenshot"},
-                "screen_base64": {"method": "GET", "path": "/screen/base64", "desc": "Screenshot as base64 JPEG"},
+                "screen_base64": {"method": "GET", "path": "/screen/base64", "query": {"width": "downscale to max width (aspect preserved, never upscales)", "quality": "1-100 → JPEG (omitted → PNG)", "monitor": "monitor index (0 = virtual screen)", "region": "x,y,width,height crop (applied before width/quality)"}, "desc": "Screenshot as base64. Response: {ok, data, format, width, height, scaled?, region?, monitor_index?}"},
             },
             "UIA Automation": {
                 "uia_tree": {"method": "GET", "path": "/uia/tree", "desc": "Get UIA accessibility tree (flat list)"},
@@ -41,7 +41,7 @@ def route_help():
                 "uia_click": {"method": "POST", "path": "/uia/click", "desc": "Click UIA element by name/type"},
                 "uia_click_by_name": {"method": "POST", "path": "/uia/click_by_name", "body": {"name": "OK", "control_type": "Button"}, "desc": "Click UIA element by name/automation_id"},
                 "uia_type": {"method": "POST", "path": "/uia/type", "body": {"text": "hello"}, "desc": "Type into UIA element"},
-                "uia_find": {"method": "POST", "path": "/uia/find", "body": {"name": "Notepad", "control_type": "Window"}, "desc": "Find UIA element"},
+                "uia_find": {"method": "POST", "path": "/uia/find", "body": {"name": "Notepad", "control_type": "Window"}, "desc": "Find UIA element. Prefers top-level window over title-bar child (control_type=Window); returns element_info.score (lower is better: -1 exact+type, 0 exact, 1 substring, 2 contained, 3-5 fuzzy, +4 type mismatch) and element_info.confidence (0.0-1.0); a title-bar fallback match carries a top-level note"},
                 "uia_find_hybrid": {"method": "POST", "path": "/uia/find-hybrid", "desc": "Find element (UIA → OCR fallback)"},
             },
             "SOM (Scene Object Model)": {

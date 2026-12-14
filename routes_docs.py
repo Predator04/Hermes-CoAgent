@@ -253,7 +253,20 @@ OPENAPI_SPEC = {
             )
         },
         "/screen/base64": {
-            "get": _op("Screen", "Capture base64", "Return a base64-encoded screenshot.")
+            "get": _op(
+                "Screen",
+                "Capture base64",
+                "Return a base64-encoded screenshot. Optional query params: "
+                "`width` (downscale to max width, aspect preserved), "
+                "`quality` (1-100, switches output to JPEG), "
+                "`monitor` (index), `region` (x,y,width,height crop).",
+                parameters=[
+                    _param("width", location="query", schema_type="integer", required=False, description="Max width; aspect preserved, never upscales"),
+                    _param("quality", location="query", schema_type="integer", required=False, description="1-100; presence switches format to JPEG"),
+                    _param("monitor", location="query", schema_type="integer", required=False, description="Monitor index (0 = virtual screen)"),
+                    _param("region", location="query", schema_type="string", required=False, description="x,y,width,height crop"),
+                ],
+            )
         },
         "/screen/describe": {
             "get": _op("Screen", "Describe screen", "Return OCR and visual screen description data.")
@@ -270,6 +283,23 @@ OPENAPI_SPEC = {
                 "Find element by name",
                 "Find a UI Automation element by name.",
                 parameters=[_param("name", description="Element name")],
+            )
+        },
+        "/uia/find": {
+            "post": _op(
+                "UIA",
+                "Find element (hybrid)",
+                "Find a UIA element by name/automation_id with an optional "
+                "control_type hint. Prefers the top-level window over a "
+                "title-bar child. `element_info.score` is a match cost (lower "
+                "is better: -1 exact+type, 0 exact, 1 substring, 2 contained, "
+                "3-5 fuzzy, +4 type mismatch); `element_info.confidence` is the "
+                "same value normalized to 0.0-1.0. A title-bar fallback match "
+                "carries a top-level `note`.",
+                request_body=_body(
+                    {"name": {"type": "string"}, "control_type": {"type": "string"}, "type": {"type": "string"}, "fallback_to_ocr": {"type": "boolean"}},
+                    [],
+                ),
             )
         },
         "/uia/click/{name}": {

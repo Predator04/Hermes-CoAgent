@@ -4,6 +4,34 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.15] - 2026-12-14
+
+### Added
+
+- `GET /screen/base64` now accepts lightweight-screenshot query params while
+  reusing the existing capture chain (no parallel path): `width` (downscale to
+  max width, aspect preserved, never upscales), `quality` (1-100 → JPEG;
+  omitted → PNG), `monitor` (index), and `region` (`x,y,width,height` crop,
+  applied before width/quality). Response gains `width`/`height` (and
+  `scaled`/`requested_width`/`region` when applicable); the no-transform case
+  still returns the raw cached PNG bytes untouched. Invalid params return 400
+  (`BAD_WIDTH`/`BAD_QUALITY`/`BAD_REGION`).
+
+### Changed
+
+- `POST /uia/find` (and `/uia/find-hybrid`) now prefer the top-level window
+  over a title-bar child when `control_type` is a window (the
+  `ApplicationFrameTitleBarWindow`-beats-`ApplicationFrameWindow` bug). A
+  title-bar fallback match is flagged with a top-level `note`. Every UIA match
+  now carries `element_info.confidence` (the match-cost `score` normalized to
+  0.0-1.0); `score` semantics documented in `/help` and the OpenAPI docs.
+
+### Fixed
+
+- `/help`, OpenAPI docs, and README corrected for `/screen/base64` (it returns
+  PNG by default, not JPEG) and documented the new query params + score
+  semantics.
+
 ## [8.56.14] - 2026-12-14
 
 ### Added

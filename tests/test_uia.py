@@ -127,3 +127,74 @@ def test_uia_vision_fallback_when_uia_misses(monkeypatch):
 def test_uia_routes_enforce_auth(monkeypatch):
     client = _client(monkeypatch, require_auth=_auth)
     assert client.get("/uia/tree").status_code == 401
+
+
+class TitleBarUIA(FakeUIA):
+    """Calculator window whose title-bar child also carries the name 'Calculator'."""
+
+    def uia_snapshot(self, timeout=5):
+        return {
+            "success": True,
+            "tree": {
+                "name": "Desktop",
+                "children": [
+                    {
+                        "name": "Calculator",
+                        "control_type": "Window",
+                        "class_name": "ApplicationFrameWindow",
+                        "rect": {"left": 10, "top": 20, "width": 300, "height": 200},
+                        "children": [
+                            {
+                                "name": "Calculator",
+                                "control_type": "Window",
+                                "class_name": "ApplicationFrameTitleBarWindow",
+                                "rect": {"left": 10, "top": 20, "width": 300, "height": 30},
+                            }
+                        ],
+                    }
+                ],
+            },
+        }
+
+
+class TitleBarOnlyUIA(FakeUIA):
+    """Only a title-bar element matches (no non-title-bar candidate)."""
+
+    def uia_snapshot(self, timeout=5):
+        return {
+            "success": True,
+            "tree": {
+                "name": "Desktop",
+                "children": [
+                    {
+                        "name": "Calculator",
+                        "control_type": "Window",
+                        "class_name": "ApplicationFrameTitleBarWindow",
+                        "rect": {"left": 10, "top": 20, "width": 300, "height": 30},
+                    }
+                ],
+            },
+        }
+
+
+def test_uia_find_prefers_top_level_window_over_title_bar(monkeypatch):
+    client = _client(monkeypatch, engine=TitleBarUIA())
+    found = client.post("/uia/find", json={"name": "Calculator", "control_type": "Window"})
+    data = found.get_json()
+    assert data["found"] is True
+    assert data["element_info"]["class_name"] == "ApplicationFrameWindow"
+    assert data["element_info"]["control_type"] == "Window"
+    assert "confidence" in data["element_info"]
+    assert data["element_info"]["confidence"] == 1.0
+    assert "note" not in data
+
+
+def test_uia_find_title_bar_fallback_sets_note_and_confidence(monkeypatch):
+    client = _client(monkeypatch, engine=TitleBarOnlyUIA())
+    found = client.post("/uia/find", json={"name": "Calculator", "control_type": "Window"})
+    data = found.get_json()
+    assert data["found"] is True
+    assert data["element_info"]["class_name"] == "ApplicationFrameTitleBarWindow"
+    assert data.get("note")
+    assert isinstance(data["element_info"]["confidence"], float)
+    assert 0.0 <= data["element_info"]["confidence"] <= 1.0

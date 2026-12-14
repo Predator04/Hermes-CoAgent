@@ -96,6 +96,15 @@ def _walk_uia_nodes(node, depth=0, max_depth=6):
         yield from _walk_uia_nodes(child, depth + 1, max_depth=max_depth)
 
 
+def _walk_uia_nodes_with_depth(node, depth=0, max_depth=6):
+    """Same walk as `_walk_uia_nodes` but yields `(node, depth)` tuples."""
+    if not isinstance(node, dict) or depth > max_depth:
+        return
+    yield node, depth
+    for child in node.get("children", []) or []:
+        yield from _walk_uia_nodes_with_depth(child, depth + 1, max_depth=max_depth)
+
+
 def _rect_payload(rect):
     if not isinstance(rect, dict):
         return None
@@ -149,6 +158,38 @@ def _uia_candidate_score(node, needle, type_hint=""):
     return best
 
 
+def _is_title_bar_node(node):
+    """True when the node is a window title bar (never the preferred target)."""
+    ct = _norm_text(node.get("control_type"))
+    cn = _norm_text(node.get("class_name"))
+    return "titlebar" in ct or "titlebar" in cn or ct == "titlebar"
+
+
+def _is_window_hint(type_hint):
+    """True when the caller is searching for a window (prefers top-level)."""
+    return "window" in _norm_text(type_hint)
+
+
+def _score_to_confidence(score):
+    """Map the internal match-cost score (lower is better, -1..9) to 0.0-1.0.
+
+    Score semantics (lower is better):
+      -1  exact name match + control_type hint match
+       0  exact name/automation_id/control_type/class match
+       1  query is a substring of the value
+       2  value is a substring of the query
+     3-5  fuzzy (Levenshtein distance 0-2)
+     +4   control_type hint did NOT match
+    """
+    try:
+        score = float(score)
+    except (TypeError, ValueError):
+        return 0.0
+    if score <= 0:
+        return 1.0
+    return round(max(0.05, 1.0 - (score / 10.0)), 2)
+
+
 def _find_uia_candidate(ue, text, type_hint=""):
     candidates = []
     try:
@@ -157,14 +198,14 @@ def _find_uia_candidate(ue, text, type_hint=""):
         snap = {"success": False, "error": str(exc)}
 
     if snap.get("success"):
-        for node in _walk_uia_nodes(snap.get("tree", {})):
+        for node, depth in _walk_uia_nodes_with_depth(snap.get("tree", {})):
             rect = _rect_payload(node.get("rect"))
             if not rect:
                 continue
             score = _uia_candidate_score(node, text, type_hint)
             if score is None:
                 continue
-            candidates.append((score, node, rect))
+            candidates.append((score, node, rect, depth))
     else:
         _log(f"[uia] hybrid UIA snapshot failed: {snap.get('error', 'unknown')}")
 
@@ -178,17 +219,27 @@ def _find_uia_candidate(ue, text, type_hint=""):
                     continue
                 score = _uia_candidate_score(node, text, type_hint)
                 if score is not None:
-                    candidates.append((score, node, rect))
+                    candidates.append((score, node, rect, 0))
         except Exception as exc:
             _log(f"[uia] hybrid uia_find_deep failed: {type(exc).__name__}: {exc}")
 
     if not candidates:
         return None
-    score, node, rect = sorted(
-        candidates,
-        key=lambda item: (item[0], item[2]["width"] * item[2]["height"]),
-    )[0]
-    return {
+
+    window_hint = _is_window_hint(type_hint)
+
+    def _sort_key(item):
+        score, node, rect, depth = item
+        is_titlebar = 1 if _is_title_bar_node(node) else 0
+        depth_pref = depth if window_hint else 0
+        area = rect["width"] * rect["height"]
+        # Order: non-title-bar first; for window searches, top-level (shallow)
+        # first; then best (lowest) score; then smallest area as tie-break.
+        return (is_titlebar, depth_pref, score, area)
+
+    score, node, rect, _depth = sorted(candidates, key=_sort_key)[0]
+    is_titlebar = _is_title_bar_node(node)
+    result = {
         "found": True,
         "method": "uia",
         "x": rect["x"],
@@ -203,8 +254,14 @@ def _find_uia_candidate(ue, text, type_hint=""):
             "class_name": node.get("class_name", ""),
             "rect": node.get("rect"),
             "score": score,
+            "confidence": _score_to_confidence(score),
         },
     }
+    if is_titlebar:
+        result["note"] = ("matched a window title-bar element; a top-level window was "
+                          "preferred but no non-title-bar candidate matched — refine "
+                          "the name or control_type hint")
+    return result
 
 
 def _parse_confidence(value):

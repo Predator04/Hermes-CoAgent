@@ -92,7 +92,7 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `GET` | `/help` | Full API documentation |
 | `GET` | `/dashboard` | Operator web dashboard |
 | `GET` | `/metrics` | Prometheus-style metrics |
-| `GET` | `/screen/base64` | Screenshot as base64 JPEG |
+| `GET` | `/screen/base64` | Screenshot as base64 (PNG; `?quality=N` for JPEG, `?width=N` downscale, `?region=x,y,w,h` crop, `?monitor=N`) |
 | `GET` | `/screen` | Screenshot as PNG bytes |
 | `POST` | `/mouse/move` | Move mouse to coordinates |
 | `POST` | `/mouse/click` | Click at coordinates |
@@ -102,7 +102,7 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `POST` | `/key/press` | Send key combination (same optional foreground guards) |
 | `POST` | `/window/focus` | Focus/activate a window by pid/title/name; returns `status: ok` only when foreground is confirmed, else `focus_failed` + actual foreground window |
 | `GET` | `/uia/tree` | UIA accessibility tree |
-| `POST` | `/uia/find` | Find UI element |
+| `POST` | `/uia/find` | Find UI element (prefers top-level window; returns `score` + `confidence`) |
 | `POST` | `/uia/click` | Click UI element |
 | `POST` | `/uia/find-hybrid` | Find element (UIA → OCR fallback, telemetry-logged) |
 | `GET` | `/telemetry/best-strategy` | Best find strategy for app + element type |

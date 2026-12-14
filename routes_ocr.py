@@ -769,6 +769,116 @@ def _fullpage_ocr_text(pil_img):
         return ""
 
 
+def _parse_region(value):
+    """Parse a `region` query value into (x, y, width, height) or None.
+
+    Accepts either a comma-separated string ("x,y,width,height") or an
+    already-split sequence of four values. Raises ValueError on malformed input
+    so callers can return a clean 400.
+    """
+    if value is None or value == "":
+        return None
+    parts = list(value) if isinstance(value, (list, tuple)) else str(value).split(",")
+    if len(parts) != 4:
+        raise ValueError("region must be x,y,width,height")
+    try:
+        x, y, w, h = [int(str(p).strip()) for p in parts]
+    except (ValueError, TypeError):
+        raise ValueError("region values must be integers")
+    if w <= 0 or h <= 0:
+        raise ValueError("region width/height must be positive")
+    return x, y, w, h
+
+
+def _png_dimensions(data):
+    """Return (width, height) from PNG bytes, or (None, None)."""
+    try:
+        if isinstance(data, (bytes, bytearray)) and data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+            import struct
+            return struct.unpack(">II", bytes(data[16:24]))
+    except Exception:
+        pass
+    return None, None
+
+
+def _screen_payload(force=False, monitor_index=0, width=None, quality=None, region=None):
+    """Capture the screen and return a base64 payload dict.
+
+    Reuses `_capture_raw` (the same DXCam→MSS→Win32→relay fallback chain as
+    `/screen`) so there is no parallel capture path. Optional transforms:
+      - `region` (x, y, width, height) crops before scaling/encoding
+      - `width` downscales preserving aspect ratio (never upscales)
+      - `quality` (1-100) re-encodes as JPEG; omitted → PNG
+    Returns {"ok": True, "data", "format", "width", "height", ...} or
+    {"ok": False, "error"}.
+    """
+    data = _capture_raw(force=force, monitor_index=monitor_index)
+    if not data:
+        return {"ok": False, "error": "Screen capture failed"}
+
+    # No transforms requested → return the raw PNG untouched (same bytes as the
+    # legacy endpoint), only adding cheap width/height metadata from the IHDR.
+    if width is None and quality is None and region is None:
+        payload = {"ok": True, "data": base64.b64encode(data).decode(), "format": "png"}
+        pw, ph = _png_dimensions(data)
+        if pw:
+            payload["width"] = pw
+            payload["height"] = ph
+        return payload
+
+    if not HAS_PIL:
+        payload = {"ok": True, "data": base64.b64encode(data).decode(), "format": "png"}
+        if width is not None or quality is not None or region is not None:
+            payload["warning"] = "PIL unavailable; width/quality/region ignored"
+        return payload
+
+    img = Image.open(BytesIO(data))
+    try:
+        if region is not None:
+            rx, ry, rw, rh = region
+            iw, ih = img.size
+            rx, ry = min(max(0, rx), iw), min(max(0, ry), ih)
+            rw, rh = min(rw, iw - rx), min(rh, ih - ry)
+            if rw <= 0 or rh <= 0:
+                return {"ok": False, "error": "region has zero area after clamping"}
+            img = img.crop((rx, ry, rx + rw, ry + rh))
+        scaled = False
+        if width is not None:
+            target = int(width)
+            if target < img.width:
+                new_h = max(1, int(round(img.height * (target / img.width))))
+                try:
+                    resample = Image.Resampling.LANCZOS
+                except AttributeError:
+                    resample = Image.LANCZOS
+                img = img.resize((target, new_h), resample)
+                scaled = True
+        buf = BytesIO()
+        if quality is not None:
+            q = max(1, min(100, int(quality)))
+            img.convert("RGB").save(buf, format="JPEG", quality=q)
+            fmt = "jpeg"
+        else:
+            img.save(buf, format="PNG")
+            fmt = "png"
+        payload = {
+            "ok": True,
+            "data": base64.b64encode(buf.getvalue()).decode(),
+            "format": fmt,
+            "width": img.width,
+            "height": img.height,
+        }
+        if width is not None:
+            payload["requested_width"] = int(width)
+            payload["scaled"] = scaled
+        if region is not None:
+            payload["region"] = list(region)
+        return payload
+    except Exception as e:
+        _debug_backend_failure("screen payload transform", e)
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+
 def register_routes(app, state, require_auth):
     @app.route("/screen", methods=["GET"])
     @require_auth
@@ -851,19 +961,44 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_screen_b64():
         monitor_index = _request_monitor(0)
-        data = _capture_raw(monitor_index=monitor_index)
-        if data:
-            payload = {"ok": True, "data": base64.b64encode(data).decode(), "format": "png"}
+
+        width = request.args.get("width")
+        if width is not None:
+            try:
+                width = int(width)
+            except (ValueError, TypeError):
+                return jsonify({"ok": False, "error": "width must be an integer",
+                                "code": "BAD_WIDTH"}), 400
+            if width <= 0:
+                return jsonify({"ok": False, "error": "width must be positive",
+                                "code": "BAD_WIDTH"}), 400
+
+        quality = request.args.get("quality")
+        if quality is not None:
+            try:
+                quality = int(quality)
+            except (ValueError, TypeError):
+                return jsonify({"ok": False, "error": "quality must be an integer 1-100",
+                                "code": "BAD_QUALITY"}), 400
+            if not 1 <= quality <= 100:
+                return jsonify({"ok": False, "error": "quality must be 1-100",
+                                "code": "BAD_QUALITY"}), 400
+
+        region = None
+        if "region" in request.args:
+            try:
+                region = _parse_region(request.args.get("region"))
+            except ValueError as e:
+                return jsonify({"ok": False, "error": str(e), "code": "BAD_REGION"}), 400
+
+        payload = _screen_payload(monitor_index=monitor_index, width=width,
+                                  quality=quality, region=region)
+        if payload.get("ok"):
             if "monitor" in request.args:
                 payload["monitor_index"] = monitor_index
             return jsonify(payload)
-        return jsonify({
-            "ok": False,
-            "error": "Screen capture failed",
-            "detail": f"PNG capture returned no bytes for monitor_index={monitor_index}",
-            "suggestion": "Try GET /screen/probe to diagnose capture backends",
-            "code": "CAPTURE_FAILED",
-        }), 500
+        return jsonify({**payload, "code": "CAPTURE_FAILED",
+                        "suggestion": "Try GET /screen/probe to diagnose capture backends"}), 500
 
     @app.route("/screen/fresh", methods=["GET"])
     @require_auth
