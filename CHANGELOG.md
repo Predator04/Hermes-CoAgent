@@ -4,6 +4,22 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.18] - 2026-12-14
+
+### Added
+
+- State diffing / ETag (piece 1): `/screen/base64` and `/screen` now carry an
+  `etag` (sha256 of the frame) and honor `If-None-Match` → 304, so an agent can
+  skip re-transferring an unchanged frame. New `GET /screen/hash` returns
+  `{ok, etag, changed, width, height}` with no image bytes; `?since=<etag>`
+  reports `changed` so a poll loop fetches `/screen/base64` only when the frame
+  actually changed.
+
+- `/window/list` now returns an `etag` and supports `?since=<etag>` → adds
+  `changed` + `added`/`removed` diff (server keeps an LRU of recent window
+  snapshots keyed by etag) plus `If-None-Match` → 304, instead of blind full
+  re-reads.
+
 ## [8.56.17] - 2026-12-14
 
 ### Added

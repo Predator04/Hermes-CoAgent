@@ -801,6 +801,21 @@ def _png_dimensions(data):
     return None, None
 
 
+def _image_etag(data):
+    """Return a short HTTP ETag (quoted sha256 prefix) for image bytes."""
+    try:
+        return '"' + hashlib.sha256(bytes(data)).hexdigest()[:16] + '"'
+    except Exception:
+        return None
+
+
+def _not_modified(etag):
+    """Return a 304 empty response when If-None-Match matches `etag`."""
+    if etag and request.headers.get("If-None-Match") == etag:
+        return Response(status=304)
+    return None
+
+
 def _screen_payload(force=False, monitor_index=0, width=None, quality=None, region=None):
     """Capture the screen and return a base64 payload dict.
 
@@ -824,6 +839,7 @@ def _screen_payload(force=False, monitor_index=0, width=None, quality=None, regi
         if pw:
             payload["width"] = pw
             payload["height"] = ph
+        payload["etag"] = _image_etag(data)
         return payload
 
     if not HAS_PIL:
@@ -867,6 +883,7 @@ def _screen_payload(force=False, monitor_index=0, width=None, quality=None, regi
             "format": fmt,
             "width": img.width,
             "height": img.height,
+            "etag": _image_etag(buf.getvalue()),
         }
         if width is not None:
             payload["requested_width"] = int(width)
@@ -887,10 +904,15 @@ def register_routes(app, state, require_auth):
         monitor_index = _request_monitor(0)
         data = _capture_jpeg(force=True, monitor_index=monitor_index)
         if data:
+            etag = _image_etag(data)
+            nm = _not_modified(etag)
+            if nm is not None:
+                return nm
             method = (_LAST_CAPTURE_METHOD.get(monitor_index) or "unknown").replace("_", "-")
             return Response(data, mimetype="image/jpeg", headers={
                 "X-Capture-Method": method,
                 "X-Monitor-Index": str(monitor_index) if monitor_requested else "0",
+                "ETag": etag or "",
             })
         return jsonify({
             "ok": False,
@@ -900,6 +922,29 @@ def register_routes(app, state, require_auth):
             "code": "CAPTURE_FAILED",
             "monitor_index": monitor_index,
         }), 500
+
+    @app.route("/screen/hash", methods=["GET"])
+    @require_auth
+    def route_screen_hash():
+        """Cheap screen-state fingerprint: returns an etag (sha256 of the frame)
+        and a `changed` flag without transferring any image bytes. `?since=<etag>`
+        compares against a prior etag. For poll loops: watch /screen/hash, fetch
+        /screen/base64 only when `changed` is true."""
+        monitor_index = _request_monitor(0)
+        data = _capture_raw(force=True, monitor_index=monitor_index)
+        if not data:
+            return jsonify({"ok": False, "error": "Screen capture failed",
+                            "code": "CAPTURE_FAILED"}), 500
+        etag = _image_etag(data)
+        since = request.args.get("since")
+        payload = {"ok": True, "etag": etag,
+                   "changed": True if since is None else since != etag}
+        pw, ph = _png_dimensions(data)
+        if pw:
+            payload["width"], payload["height"] = pw, ph
+        if "monitor" in request.args:
+            payload["monitor_index"] = monitor_index
+        return jsonify(payload)
 
     @app.route("/screen/probe", methods=["GET"])
     @require_auth
@@ -996,7 +1041,14 @@ def register_routes(app, state, require_auth):
         if payload.get("ok"):
             if "monitor" in request.args:
                 payload["monitor_index"] = monitor_index
-            return jsonify(payload)
+            etag = payload.get("etag")
+            nm = _not_modified(etag)
+            if nm is not None:
+                return nm
+            resp = jsonify(payload)
+            if etag:
+                resp.headers["ETag"] = etag
+            return resp
         return jsonify({**payload, "code": "CAPTURE_FAILED",
                         "suggestion": "Try GET /screen/probe to diagnose capture backends"}), 500
 

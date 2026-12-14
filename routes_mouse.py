@@ -4,9 +4,10 @@ import time
 import ctypes
 import ctypes.wintypes
 import hashlib
+import json
 import math
 import random
-from flask import jsonify, request
+from flask import jsonify, request, Response
 from shared import _json_body, _log, _missing_field, _result_response
 
 try:
@@ -24,6 +25,28 @@ except ImportError:
 PULSE_DEFAULT_COLOR = 0x00FF00
 PULSE_ACTION_COLORS = {"click": 0xFF4400, "doubleclick": 0xFF4400, "rightclick": 0xFF4400,
                        "type": 0x4488FF, "hotkey": 0xFF00FF, "scroll": 0xFFFF00, "drag": 0xFFAA00}
+
+# Window-state snapshots for /window/list `?since=` diffing (LRU, capped).
+_WINDOW_SNAPSHOTS = {}
+_WINDOW_SNAPSHOTS_LOCK = threading.Lock()
+_WINDOW_SNAPSHOTS_MAX = 20
+
+
+def _window_state_hash(windows):
+    """Deterministic hash of a window list (hwnd+title+rect), for etag/since."""
+    key = sorted(
+        (int(w.get("hwnd", 0)), str(w.get("title", "")),
+         int(w.get("rect", {}).get("left", 0)), int(w.get("rect", {}).get("top", 0)))
+        for w in windows
+    )
+    return '"' + hashlib.sha256(json.dumps(key, ensure_ascii=True).encode()).hexdigest()[:16] + '"'
+
+
+def _not_modified(etag):
+    """Return a 304 empty response when If-None-Match matches `etag`."""
+    if etag and request.headers.get("If-None-Match") == etag:
+        return Response(status=304)
+    return None
 
 def _as_bool(value, default=True):
     if value is None:
@@ -927,8 +950,43 @@ def register_routes(app, state, require_auth):
             # EnumWindows enumerates top-most → bottom-most; index == z-order.
             for i, wnd in enumerate(windows):
                 wnd["z_order"] = i
-            return jsonify({"status": "ok", "count": len(windows),
-                            "all": all_windows, "windows": windows})
+
+            state_hash = _window_state_hash(windows)
+            since = request.args.get("since")
+            added = []
+            removed = []
+            changed = None
+            diff_note = None
+            with _WINDOW_SNAPSHOTS_LOCK:
+                if since:
+                    snap = _WINDOW_SNAPSHOTS.get(since)
+                    if snap is not None:
+                        cur = {w["hwnd"]: w for w in windows}
+                        old = {w["hwnd"]: w for w in snap}
+                        added = [cur[h] for h in cur if h not in old]
+                        removed = [old[h] for h in old if h not in cur]
+                        changed = bool(added or removed)
+                    else:
+                        changed = True
+                        diff_note = "since token unknown or expired; full list returned"
+                _WINDOW_SNAPSHOTS[state_hash] = windows
+                if len(_WINDOW_SNAPSHOTS) > _WINDOW_SNAPSHOTS_MAX:
+                    _WINDOW_SNAPSHOTS.pop(next(iter(_WINDOW_SNAPSHOTS)), None)
+
+            payload = {"status": "ok", "count": len(windows),
+                       "all": all_windows, "windows": windows, "etag": state_hash}
+            if since is not None:
+                payload["changed"] = changed
+                payload["added"] = added
+                payload["removed"] = removed
+                if diff_note:
+                    payload["diff_note"] = diff_note
+            nm = _not_modified(state_hash)
+            if nm is not None:
+                return nm
+            resp = jsonify(payload)
+            resp.headers["ETag"] = state_hash
+            return resp
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
