@@ -366,6 +366,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_macro_replay(name):
         body = _json_body() or {}
+        verify = body.get("verify")  # bool (screen-change) or str (OCR text)
         try:
             path = _macro_path(name)
         except ValueError as e:
@@ -382,26 +383,77 @@ def register_routes(app, state, require_auth):
             return jsonify({"ok": False, "error": "speed must be a number"}), 400
         if speed <= 0.0:
             return jsonify({"ok": False, "error": "speed must be > 0"}), 400
-        # Fire-and-forget with a stop flag tied to shared emergency_stop.
-        stop_flag = threading.Event()
 
-        def _run():
-            try:
-                _replay(macro.get("events") or [], speed=speed, stop_flag=stop_flag)
-            except Exception as e:
-                _log(f"[macro_rec] replay error: {e}")
-            finally:
-                # Ensures the _watch_estop thread exits promptly at replay end.
-                stop_flag.set()
+        events = macro.get("events") or []
 
-        def _watch_estop():
+        def _watch_estop(stop_flag):
             while not stop_flag.is_set():
                 if getattr(state, "emergency_stop", False):
                     stop_flag.set()
                     return
                 time.sleep(0.1)
 
+        if verify:
+            # Synchronous verified replay: capture screen hash before/after, and
+            # optionally OCR-check for a text string. Keeps the estop watchdog.
+            before_hash = None
+            try:
+                from routes_mouse import _screen_hash
+                before_hash = _screen_hash()
+            except Exception as e:
+                _log(f"[macro_rec] before-hash failed: {e}")
+            stop_flag = threading.Event()
+            threading.Thread(target=_watch_estop, args=(stop_flag,), daemon=True,
+                             name="macro-estop-watch").start()
+            try:
+                _replay(events, speed=speed, stop_flag=stop_flag)
+            except Exception as e:
+                _log(f"[macro_rec] verified replay error: {e}")
+            finally:
+                stop_flag.set()
+            after_hash = None
+            try:
+                from routes_mouse import _screen_hash
+                after_hash = _screen_hash()
+            except Exception as e:
+                _log(f"[macro_rec] after-hash failed: {e}")
+            evidence = {
+                "before_hash": before_hash,
+                "after_hash": after_hash,
+                "screen_changed": (before_hash != after_hash)
+                                  if (before_hash is not None and after_hash is not None) else None,
+            }
+            verified = evidence["screen_changed"] is True
+            if isinstance(verify, str):
+                try:
+                    from routes_ocr import ocr_find_text
+                    matches = ocr_find_text(verify)
+                    evidence["text"] = verify
+                    evidence["text_matches"] = len(matches)
+                    verified = bool(matches)
+                except Exception as e:
+                    _log(f"[macro_rec] verify-text failed: {e}")
+                    evidence["text"] = verify
+                    evidence["text_matches"] = None
+                    verified = False
+            return jsonify({"ok": True, "replayed": name, "speed": speed,
+                            "events": macro.get("event_count", len(events)),
+                            "verified": verified, "evidence": evidence})
+
+        # Fire-and-forget with a stop flag tied to shared emergency_stop.
+        stop_flag = threading.Event()
+
+        def _run():
+            try:
+                _replay(events, speed=speed, stop_flag=stop_flag)
+            except Exception as e:
+                _log(f"[macro_rec] replay error: {e}")
+            finally:
+                # Ensures the _watch_estop thread exits promptly at replay end.
+                stop_flag.set()
+
         threading.Thread(target=_run, daemon=True, name=f"macro-replay-{name}").start()
-        threading.Thread(target=_watch_estop, daemon=True, name="macro-estop-watch").start()
+        threading.Thread(target=_watch_estop, args=(stop_flag,), daemon=True,
+                         name="macro-estop-watch").start()
         return jsonify({"ok": True, "replaying": name, "speed": speed,
                         "events": macro.get("event_count", 0)})

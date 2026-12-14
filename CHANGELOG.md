@@ -4,6 +4,20 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.29] - 2026-12-14
+
+### Added
+
+- `/macro/replay/<name>` now accepts `verify` for inline verification:
+  `verify: true` replays synchronously and compares screen hashes before/after
+  (returns `verified` + `evidence`), `verify: "text"` additionally OCR-checks
+  for that text after replay. Without `verify`, the existing fire-and-forget
+  behavior is unchanged.
+- `/clipboard/get` redacts secret-looking text (OpenAI/Anthropic keys, GitHub/
+  GitLab PATs, Slack tokens, AWS/Google keys, JWTs, PEM private keys) by
+  default; pass `?reveal=true` to see raw values. Response carries `redacted`.
+- `/clipboard/set` caps plain-text writes at 1,000,000 chars (413 on overflow).
+
 ## [8.56.28] - 2026-12-14
 
 ### Added

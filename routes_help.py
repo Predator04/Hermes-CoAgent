@@ -211,8 +211,8 @@ def route_help():
             "Power & Clipboard": {
                 "power_sleep": {"method": "POST", "path": "/power/sleep", "desc": "Put system to sleep"},
                 "power_shutdown": {"method": "POST", "path": "/power/shutdown", "desc": "Shut down system"},
-                "clipboard_get": {"method": "GET", "path": "/clipboard/get", "desc": "Read clipboard"},
-                "clipboard_set": {"method": "POST", "path": "/clipboard/set", "body": {"text": "hello"}, "desc": "Write clipboard"},
+                "clipboard_get": {"method": "GET", "path": "/clipboard/get?reveal=true&formats=1", "desc": "Read clipboard. Secret-looking text (API keys, PATs, JWTs, private keys) is redacted by default; pass ?reveal=true to see raw values. Response carries redacted:true|false and a formats list when ?formats=1"},
+                "clipboard_set": {"method": "POST", "path": "/clipboard/set", "body": {"text": "hello"}, "desc": "Write clipboard (text; also type=image|files|html|rtf). Plain-text writes are capped at 1,000,000 chars (413 on overflow)"},
             },
             "AI Agent Gateway": {
                 "agent_exec": {"method": "POST", "path": "/agent/exec", "desc": "Run installed AI agent CLI"},

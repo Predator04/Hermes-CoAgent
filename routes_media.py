@@ -503,6 +503,31 @@ def _clipboard_get_formats():
     return data if isinstance(data, list) else []
 
 
+_MAX_CLIPBOARD_TEXT = 1_000_000  # chars; reject plain-text writes larger than this
+
+# Secret-looking patterns redacted from clipboard reads by default.
+_SECRET_PATTERNS = (
+    (r'sk-[A-Za-z0-9_-]{20,}', 'sk-[REDACTED]'),                      # OpenAI/Anthropic keys
+    (r'ghp_[A-Za-z0-9]{30,}', 'ghp_[REDACTED]'),                      # GitHub PAT
+    (r'github_pat_[A-Za-z0-9_]{30,}', 'github_pat_[REDACTED]'),
+    (r'glpat-[A-Za-z0-9_-]{20,}', 'glpat-[REDACTED]'),                # GitLab
+    (r'xox[bp]-[A-Za-z0-9-]{10,}', 'xoxx-[REDACTED]'),                # Slack
+    (r'AKIA[0-9A-Z]{16}', 'AKIA[REDACTED]'),                          # AWS access key
+    (r'AIza[0-9A-Za-z_-]{35}', 'AIza[REDACTED]'),                     # Google API key
+    (r'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}', '[REDACTED JWT]'),
+    (r'-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----', '[REDACTED PRIVATE KEY]'),
+)
+
+
+def _redact_secrets(text):
+    """Redact secret-looking substrings (API keys, PATs, JWTs, private keys)."""
+    if not isinstance(text, str) or not text:
+        return text
+    for pattern, repl in _SECRET_PATTERNS:
+        text = re.sub(pattern, repl, text, flags=re.DOTALL)
+    return text
+
+
 def _clipboard_get_rich():
     """Return the richest available clipboard content as a dict.
 
@@ -882,6 +907,7 @@ def register_routes(app, state, require_auth):
     @app.route("/clipboard/get", methods=["GET"])
     @require_auth
     def route_clipboard_get():
+        reveal = request.args.get("reveal") in ("1", "true", "yes")
         if request.args.get("formats") in ("1", "true"):
             try:
                 return jsonify({"formats": _clipboard_get_formats()})
@@ -889,14 +915,21 @@ def register_routes(app, state, require_auth):
                 _log(f"clipboard formats read failed ({exc})")
                 return jsonify({"formats": []})
         try:
-            return jsonify(_clipboard_get_rich())
+            data = _clipboard_get_rich()
         except Exception as exc:  # noqa: BLE001
             _log(f"clipboard/get rich read failed ({exc}); falling back to text")
             try:
                 import pyperclip
-                return jsonify({"text": pyperclip.paste()})
+                data = {"text": pyperclip.paste()}
             except Exception:  # noqa: BLE001
-                return jsonify({"text": ""})
+                data = {"text": ""}
+        if not reveal:
+            if "text" in data:
+                data["text"] = _redact_secrets(data.get("text"))
+            if "html" in data:
+                data["html"] = _redact_secrets(data.get("html"))
+        data["redacted"] = not reveal
+        return jsonify(data)
 
     @app.route("/clipboard/image", methods=["GET"])
     @require_auth
@@ -958,6 +991,8 @@ def register_routes(app, state, require_auth):
 
         # default: plain text
         text = d.get("text", "")
+        if len(text) > _MAX_CLIPBOARD_TEXT:
+            return jsonify({"error": f"Text too long (max {_MAX_CLIPBOARD_TEXT} chars)"}), 413
         try:
             import pyperclip
             pyperclip.copy(text)
