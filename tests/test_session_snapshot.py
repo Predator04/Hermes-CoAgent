@@ -82,3 +82,14 @@ def test_plan_restore_dry_run():
     assert plan["unmatched_count"] == 1
     assert any(a["action"] == "move" for a in plan["actions"])
     assert plan["unmatched"][0]["title"] == "Gone"
+
+
+def test_session_restore_missing_snapshot_envelope():
+    app = Flask(__name__)
+    routes_session.register_routes(app, SimpleNamespace(), require_auth=lambda f: f)
+    resp = app.test_client().post("/session/restore", json={})
+    d = resp.get_json()
+    assert resp.status_code == 400
+    assert d["ok"] is False
+    assert d["code"] == "MISSING_SNAPSHOT"
+    assert d["http"] == 400

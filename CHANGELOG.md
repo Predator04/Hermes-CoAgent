@@ -4,6 +4,19 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.32] - 2026-12-14
+
+### Fixed
+
+- `/capabilities` feature-flag list is no longer stale: added the flags for
+  every feature shipped in 8.56.19–8.56.31 (`rate_limit_headers`,
+  `wait_for_condition`, `echo`, `structured_ocr`, `session_snapshot_restore`,
+  `audit_log`, `macro_replay_verify`, `clipboard_redaction`, `file_watch`,
+  `screen_monitors`, `health_score`, `capabilities_compact`).
+- Standard error envelope applied to the hand-rolled errors in the new
+  session-restore and file-watch routes (`code` + `http` added alongside
+  `ok:false`/`error`), matching the global handlers and `/wait`.
+
 ## [8.56.31] - 2026-12-14
 
 ### Added

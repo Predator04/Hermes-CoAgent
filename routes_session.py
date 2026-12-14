@@ -672,7 +672,8 @@ def register_routes(app, state, require_auth):
         snapshot_windows = snapshot.get("windows") or body.get("windows") or []
         dry_run = bool(body.get("dry_run", True))
         if not snapshot_windows:
-            return jsonify({"ok": False, "error": "snapshot.windows (array) required"}), 400
+            return jsonify({"ok": False, "error": "snapshot.windows (array) required",
+                            "code": "MISSING_SNAPSHOT", "http": 400}), 400
         plan = _plan_restore(snapshot_windows, _live_windows(), dry_run=dry_run)
         if not dry_run:
             plan["execution"] = _execute_restore(plan["actions"])

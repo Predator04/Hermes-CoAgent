@@ -134,9 +134,9 @@ def register_routes(app, state, require_auth):
         body = _json_body() or {}
         path = (body.get("path") or "").strip()
         if not path:
-            return jsonify({"ok": False, "error": "path required"}), 400
+            return jsonify({"ok": False, "error": "path required", "code": "MISSING_PATH", "http": 400}), 400
         if not os.path.isdir(path):
-            return jsonify({"ok": False, "error": f"not a directory: {path}"}), 400
+            return jsonify({"ok": False, "error": f"not a directory: {path}", "code": "NOT_A_DIRECTORY", "http": 400}), 400
         recursive = bool(body.get("recursive", True))
         patterns = body.get("patterns")
         if isinstance(patterns, str):
@@ -144,7 +144,7 @@ def register_routes(app, state, require_auth):
         patterns = [str(p) for p in patterns] if isinstance(patterns, (list, tuple)) else None
         with _lock:
             if len(_watches) >= _MAX_WATCHES:
-                return jsonify({"ok": False, "error": f"max {_MAX_WATCHES} watches"}), 429
+                return jsonify({"ok": False, "error": f"max {_MAX_WATCHES} watches", "code": "TOO_MANY_WATCHES", "http": 429}), 429
             _counter[0] += 1
             wid = str(_counter[0])
             _watches[wid] = {
@@ -178,7 +178,7 @@ def register_routes(app, state, require_auth):
         with _lock:
             w = _watches.pop(watch_id, None)
         if w is None:
-            return jsonify({"ok": False, "error": "watch not found"}), 404
+            return jsonify({"ok": False, "error": "watch not found", "code": "WATCH_NOT_FOUND", "http": 404}), 404
         return jsonify({"ok": True, "stopped": watch_id})
 
     @app.route("/file/watch/changes", methods=["GET"])
@@ -189,7 +189,7 @@ def register_routes(app, state, require_auth):
         with _lock:
             w = _watches.get(watch_id) if watch_id else None
             if w is None:
-                return jsonify({"ok": False, "error": "watch not found"}), 404
+                return jsonify({"ok": False, "error": "watch not found", "code": "WATCH_NOT_FOUND", "http": 404}), 404
             changes = list(w["changes"])
             seq = w["seq"]
         if since is not None:
@@ -206,13 +206,13 @@ def register_routes(app, state, require_auth):
             timeout_ms = int(body.get("timeout_ms", _DEFAULT_WAIT_TIMEOUT_MS))
             interval_ms = int(body.get("interval_ms", _DEFAULT_WAIT_INTERVAL_MS))
         except (TypeError, ValueError):
-            return jsonify({"ok": False, "error": "timeout_ms/interval_ms must be integers"}), 400
+            return jsonify({"ok": False, "error": "timeout_ms/interval_ms must be integers", "code": "BAD_WAIT_PARAMS", "http": 400}), 400
         timeout_ms = max(0, min(timeout_ms, 120000))
         interval_ms = max(50, min(interval_ms, 5000))
         with _lock:
             w = _watches.get(watch_id)
             if w is None:
-                return jsonify({"ok": False, "error": "watch not found"}), 404
+                return jsonify({"ok": False, "error": "watch not found", "code": "WATCH_NOT_FOUND", "http": 404}), 404
             since = body.get("since")
             if since is None:
                 since = w["seq"]
