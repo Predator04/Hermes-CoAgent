@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.26] - 2026-12-14
+
+### Added
+
+- `POST /ocr/read` now: (1) exposes tesseract `block_num` on each word as
+  `block`, and (2) accepts `tie_to_uia: true` which enriches every word with a
+  `uia` field = the smallest UIA element whose bounding rect contains the word
+  center (name, control_type, automation_id, class_name, bounds), or null when
+  no element contains it. Additive and off by default.
+
 ## [8.56.25] - 2026-12-14
 
 ### Added

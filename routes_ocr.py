@@ -668,14 +668,53 @@ def ocr_find_text(text, pil_img=None, fresh=False, lang=None):
         return [{"error": str(e)}]
 
 
-def ocr_read_text(pil_img=None, fresh=False, lang=None):
+def _uia_nodes_with_rects():
+    """Collect (rect, node) for every UIA element with a valid bounding rect."""
+    try:
+        from routes_uia import _get_uia_engine, _walk_uia_nodes, _rect_payload
+        ue = _get_uia_engine()
+        snap = ue.uia_snapshot(timeout=5)
+        if not snap.get("success"):
+            return []
+        out = []
+        for node in _walk_uia_nodes(snap.get("tree", {})):
+            rect = _rect_payload(node.get("rect"))
+            if rect:
+                out.append((rect, node))
+        return out
+    except Exception:
+        return []
+
+
+def _uia_element_at_point(x, y, nodes):
+    """Smallest-area UIA element whose rect contains (x, y), else None."""
+    best = None
+    best_area = None
+    for rect, node in nodes:
+        if rect["x"] <= x <= rect["x"] + rect["width"] and rect["y"] <= y <= rect["y"] + rect["height"]:
+            area = rect["width"] * rect["height"]
+            if best_area is None or area < best_area:
+                best_area = area
+                best = {
+                    "name": node.get("name", "") or "",
+                    "control_type": node.get("control_type", "") or "",
+                    "automation_id": node.get("automation_id", "") or "",
+                    "class_name": node.get("class_name", "") or "",
+                    "bounds": rect,
+                }
+    return best
+
+
+def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False):
     """Structured full-screen OCR: every word with its bounding box, plus
     line-level aggregation (words grouped by tesseract line_num).
 
-    Returns {"words": [{text, confidence, center, bounds, line}],
+    Returns {"words": [{text, confidence, center, bounds, line, block}],
              "lines": [{line, text, word_count, bounds, center}],
              "text": "<space-joined words>"}
-    or adds an "error" key on failure.
+    or adds an "error" key on failure. When tie_to_uia=True, each word also
+    carries a "uia" field = the smallest UIA element whose rect contains the
+    word center (name/control_type/automation_id/class_name/bounds), or null.
     """
     if pil_img is None:
         pil_img = _screen_img(force=fresh)
@@ -692,11 +731,13 @@ def ocr_read_text(pil_img=None, fresh=False, lang=None):
     except Exception as e:
         return {"words": [], "lines": [], "text": "", "error": str(e)}
 
+    uia_nodes = _uia_nodes_with_rects() if tie_to_uia else None
     words = []
     line_map = {}
     text_parts = []
     n = len(data.get("text", []))
     line_nums = data.get("line_num") or [0] * n
+    block_nums = data.get("block_num") or [0] * n
     for i in range(n):
         txt = (data["text"][i] or "").strip()
         if not txt:
@@ -710,13 +751,17 @@ def ocr_read_text(pil_img=None, fresh=False, lang=None):
         except (TypeError, ValueError):
             conf = -1.0
         line_no = int(line_nums[i]) if line_nums[i] is not None else 0
+        block_no = int(block_nums[i]) if block_nums[i] is not None else 0
         word = {
             "text": txt,
             "confidence": conf,
             "center": {"x": x + w // 2, "y": y + h // 2},
             "bounds": {"x": x, "y": y, "width": w, "height": h},
             "line": line_no,
+            "block": block_no,
         }
+        if uia_nodes:
+            word["uia"] = _uia_element_at_point(word["center"]["x"], word["center"]["y"], uia_nodes)
         words.append(word)
         ln = line_map.get(line_no)
         if ln is None:
@@ -1182,11 +1227,13 @@ def register_routes(app, state, require_auth):
         d = _json_body()
         fresh = bool(d.get("fresh", False))
         lang = d.get("lang") or None
-        result = ocr_read_text(fresh=fresh, lang=lang)
+        tie_to_uia = bool(d.get("tie_to_uia", False))
+        result = ocr_read_text(fresh=fresh, lang=lang, tie_to_uia=tie_to_uia)
         result["ok"] = "error" not in result
         result["word_count"] = len(result.get("words", []))
         result["line_count"] = len(result.get("lines", []))
         result["lang"] = lang
+        result["tie_to_uia"] = tie_to_uia
         return jsonify(result)
 
     @app.route("/visual/find", methods=["POST"])

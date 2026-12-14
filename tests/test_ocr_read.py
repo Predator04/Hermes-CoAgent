@@ -42,13 +42,53 @@ def test_ocr_read_text_aggregation(monkeypatch):
     assert result["lines"][1]["text"] == "second"
     assert result["words"][0]["bounds"] == {"x": 10, "y": 10, "width": 50, "height": 20}
     assert result["words"][0]["center"] == {"x": 35, "y": 20}
+    assert result["words"][0]["block"] == 0  # no block_num in fake data -> default 0
+    assert "uia" not in result["words"][0]   # tie_to_uia not requested
     assert result["text"] == "Hello world second"
+
+
+def test_uia_element_at_point_smallest_area():
+    nodes = [
+        ({"x": 0, "y": 0, "width": 100, "height": 100}, {"name": "big", "control_type": "Window"}),
+        ({"x": 40, "y": 40, "width": 20, "height": 20}, {"name": "small", "control_type": "Button"}),
+    ]
+    r = routes_ocr._uia_element_at_point(50, 50, nodes)
+    assert r["name"] == "small"
+    assert r["control_type"] == "Button"
+
+
+def test_uia_element_at_point_no_match():
+    nodes = [({"x": 0, "y": 0, "width": 10, "height": 10}, {"name": "a"})]
+    assert routes_ocr._uia_element_at_point(50, 50, nodes) is None
+
+
+def test_ocr_read_tie_to_uia(monkeypatch):
+    fake = types.ModuleType("pytesseract")
+
+    class _Output:
+        DICT = "dict"
+
+    fake.Output = _Output
+    fake.image_to_data = lambda img, **kw: {
+        "text": ["hello"], "left": [10], "top": [10], "width": [50], "height": [20],
+        "conf": ["90"], "line_num": [1], "block_num": [1],
+    }
+    monkeypatch.setitem(sys.modules, "pytesseract", fake)
+    monkeypatch.setattr(routes_ocr, "_screen_img", lambda force=False: object())
+    monkeypatch.setattr(routes_ocr, "_uia_nodes_with_rects", lambda: [
+        ({"x": 0, "y": 0, "width": 100, "height": 100}, {"name": "window", "control_type": "Window"}),
+        ({"x": 20, "y": 20, "width": 30, "height": 30}, {"name": "btn", "control_type": "Button"}),
+    ])
+    result = routes_ocr.ocr_read_text(tie_to_uia=True)
+    w = result["words"][0]
+    assert w["block"] == 1
+    assert w["uia"]["name"] == "btn"
 
 
 def test_ocr_read_route(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(routes_ocr, "ocr_read_text",
-                        lambda fresh=False, lang=None: {"words": [], "lines": [], "text": ""})
+                        lambda fresh=False, lang=None, tie_to_uia=False: {"words": [], "lines": [], "text": ""})
     app = Flask(__name__)
     routes_ocr.register_routes(app, SimpleNamespace(), require_auth=lambda f: f)
     d = app.test_client().post("/ocr/read", json={}).get_json()

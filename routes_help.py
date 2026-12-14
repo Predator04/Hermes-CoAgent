@@ -131,7 +131,7 @@ def route_help():
             "OCR": {
                 "ocr_screen": {"method": "POST", "path": "/uia/ocr", "desc": "OCR entire screen (text)"},
                 "ocr_find": {"method": "POST", "path": "/ocr/find", "body": {"text": "Search..."}, "desc": "Find text on screen; each match carries center + bounds (word-level) + confidence"},
-                "ocr_read": {"method": "POST", "path": "/ocr/read", "body": {"lang": "eng"}, "desc": "Structured full-screen OCR: returns every word with bounds/center/confidence + line-level aggregation (words grouped by line_num, joined text, line bounding box). Response {ok, word_count, line_count, words, lines, text}"},
+                "ocr_read": {"method": "POST", "path": "/ocr/read", "body": {"lang": "eng", "tie_to_uia": True}, "desc": "Structured full-screen OCR: every word with bounds/center/confidence + line/block numbers + line-level aggregation. tie_to_uia:true enriches each word with the smallest UIA element whose rect contains its center. Response {ok, word_count, line_count, words, lines, text}"},
                 "ocr_click": {"method": "POST", "path": "/ocr/click", "body": {"text": "OK", "occurrence": 0}, "desc": "Find text and click it"},
             },
             "Process & Window Management": {
