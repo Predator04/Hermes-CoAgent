@@ -82,6 +82,98 @@ def _window_titles_by_pid():
     return titles
 
 
+def _snapshot_top_windows():
+    """Return {hwnd: {pid, title, rect}} for visible, titled top-level windows."""
+    snap = {}
+    try:
+        import ctypes
+        from ctypes import wintypes
+        import win32_bindings
+        user32 = win32_bindings.user32()
+        enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def cb(hwnd, lparam):
+            try:
+                if not user32.IsWindowVisible(hwnd):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                title = buf.value.strip()
+                if not title:
+                    return True
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                snap[int(hwnd)] = {
+                    "hwnd": int(hwnd),
+                    "pid": int(pid.value),
+                    "title": title,
+                    "rect": {"left": rect.left, "top": rect.top, "right": rect.right, "bottom": rect.bottom},
+                }
+            except Exception:
+                pass
+            return True
+        user32.EnumWindows(enum_proc_type(cb), 0)
+    except Exception:
+        pass
+    return snap
+
+
+def _pid_tree(spawned_pid):
+    pids = {int(spawned_pid)}
+    if HAS_PSUTIL:
+        try:
+            for c in psutil.Process(spawned_pid).children(recursive=True):
+                pids.add(c.pid)
+        except Exception:
+            pass
+    return pids
+
+
+def _process_name(pid):
+    if HAS_PSUTIL:
+        try:
+            return psutil.Process(pid).name().lower()
+        except Exception:
+            return ""
+    return ""
+
+
+def _launched_name(args):
+    if not args:
+        return ""
+    base = os.path.basename(str(args[0])).lower()
+    if base.endswith(".exe"):
+        base = base[:-4]
+    return base
+
+
+def _find_window_after_launch(before, spawned_pid, launched_name, timeout):
+    """Poll for a new top-level window from the launched process tree.
+
+    Handles UWP/launcher-stub cases where the window's PID differs from the
+    spawned PID: matches by process-tree membership first, then by process
+    name or window title containing the launched executable name.
+    """
+    pid_tree = _pid_tree(spawned_pid)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        now = _snapshot_top_windows()
+        new = {h: w for h, w in now.items() if h not in before}
+        strong = [w for w in new.values() if w["pid"] in pid_tree]
+        if strong:
+            return strong[0]
+        for w in new.values():
+            pname = _process_name(w["pid"])
+            if launched_name and (launched_name in pname or launched_name in w["title"].lower()):
+                return w
+        time.sleep(0.15)
+    return None
+
+
 def _process_list_psutil(limit=None):
     titles = _window_titles_by_pid()
     rows = []
@@ -523,6 +615,15 @@ def register_routes(app, state, require_auth):
         try:
             args = _parse_command(data)
             cwd = _sanitize_path(data["cwd"]) if data.get("cwd") else None
+            # Optional wait_for_window: seconds to poll for the launched
+            # process's real top-level window (handles UWP/launcher stubs
+            # where the window PID differs from the spawned PID).
+            wait_for_window = 0
+            if data.get("wait_for_window") is not None:
+                try:
+                    wait_for_window = max(0.0, float(data["wait_for_window"]))
+                except (TypeError, ValueError):
+                    return jsonify({"error": "wait_for_window must be a number of seconds"}), 400
             gov = get_governor()
             app_name = args[0] if args else ""
             allowed, reason = gov.check_app(app_name)
@@ -533,8 +634,20 @@ def register_routes(app, state, require_auth):
             if not allowed:
                 gov.record_block("process_start", app_name, reason)
                 return jsonify({"error": reason}), 429
+            before = _snapshot_top_windows() if wait_for_window > 0 else None
             proc = subprocess.Popen(args, cwd=cwd, shell=False)
-            return jsonify({"status": "started", "pid": proc.pid, "command": args})
+            payload = {"status": "started", "pid": proc.pid, "command": args}
+            if wait_for_window > 0:
+                win = _find_window_after_launch(before, proc.pid, _launched_name(args), wait_for_window)
+                if win:
+                    payload["window"] = win
+                else:
+                    payload["window"] = None
+                    payload["window_reason"] = (
+                        f"No new top-level window appeared for process {proc.pid} "
+                        f"within {wait_for_window}s"
+                    )
+            return jsonify(payload)
         except Exception as e:
             return jsonify({"error": str(e)}), 400
 

@@ -57,7 +57,7 @@ def route_help():
             },
             "Process & Window Management": {
                 "process_list": {"method": "GET", "path": "/process/list", "desc": "List running processes"},
-                "process_start": {"method": "POST", "path": "/process/start", "body": {"path": "notepad.exe", "args": ""}, "desc": "Start a process"},
+                "process_start": {"method": "POST", "path": "/process/start", "body": {"path": "notepad.exe", "args": "", "wait_for_window": 5}, "desc": "Start a process. Optional wait_for_window (seconds, default 0) polls for the launched process's real top-level window (handles UWP/launcher stubs where window pid differs from spawned pid); returns window {hwnd,pid,title,rect} or window:null + window_reason"},
                 "process_kill": {"method": "POST", "path": "/process/kill", "body": {"name": "notepad.exe"}, "desc": "Kill a process by name"},
                 "window_list": {"method": "GET", "path": "/window/list", "query": {"all": "true|false (default false)", "visible": "true|false (default true)"}, "desc": "List windows. Default: visible on-screen top-level windows (taskbar/Alt-Tab recognizable); helper classes, minimized, and zero-size windows excluded. ?all=true (or ?visible=false) returns every enumerated window. Entries carry foreground/minimized/maximized flags, z_order, and class_name"},
                 "window_focus": {"method": "POST", "path": "/window/focus", "body": {"title": "Notepad"}, "desc": "Focus/activate a window (pid, title, or name). Restores minimized, retries SetForegroundWindow + AttachThreadInput, and returns status ok only when foreground is confirmed; otherwise status focus_failed with foreground_matches false and the actual foreground window"},

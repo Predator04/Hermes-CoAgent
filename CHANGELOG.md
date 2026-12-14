@@ -4,6 +4,18 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.14] - 2026-12-14
+
+### Added
+
+- `POST /process/start` now accepts an optional `wait_for_window` (seconds,
+  default 0 to preserve existing behavior). When set, it polls for a new
+  top-level window from the launched process tree, matching by process-tree
+  membership first and then by process name / window title (handles
+  UWP/launcher-stub cases where the window PID differs from the spawned PID).
+  Response gains `window: {hwnd, pid, title, rect}` on success, or
+  `window: null` + `window_reason` when no window appears within the wait.
+
 ## [8.56.13] - 2026-12-14
 
 ### Fixed

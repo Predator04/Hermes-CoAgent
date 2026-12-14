@@ -112,7 +112,7 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `GET` | `/window/list` | List windows (default: visible top-level only; `?all=true` for everything) |
 | `POST` | `/windows/activate` | Focus a window |
 | `GET` | `/process/list` | List running processes |
-| `POST` | `/process/start` | Launch a process |
+| `POST` | `/process/start` | Launch a process (optional `wait_for_window` seconds to resolve its real window) |
 | `POST` | `/process/kill` | Kill a process |
 | `POST` | `/power/sleep` | Put system to sleep |
 | `POST` | `/power/shutdown` | Shut down system |
