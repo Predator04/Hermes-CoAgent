@@ -507,6 +507,119 @@ def _pid_names(pids):
     return mapping
 
 
+_RECT_TOL = 8  # px; ignore rect diffs smaller than this
+
+
+def _live_windows():
+    windows = _enumerate_session_windows()
+    names = _pid_names(sorted({w["pid"] for w in windows}))
+    for w in windows:
+        w["proc"] = names.get(w["pid"], "")
+    return windows
+
+
+def _restore_actions(saved, live):
+    """Diff a saved window against its live match -> list of actions."""
+    acts = []
+    win = {"hwnd": live["hwnd"], "title": live["title"], "proc": live["proc"]}
+
+    if saved.get("minimized") and not live.get("minimized"):
+        acts.append({"window": win, "action": "restore", "from": "minimized", "to": "normal"})
+    elif not saved.get("minimized") and live.get("minimized"):
+        acts.append({"window": win, "action": "minimize"})
+    if saved.get("maximized") and not live.get("maximized"):
+        acts.append({"window": win, "action": "maximize"})
+    elif not saved.get("maximized") and live.get("maximized"):
+        acts.append({"window": win, "action": "restore", "from": "maximized", "to": "normal"})
+
+    s_rect = saved.get("rect") or {}
+    l_rect = live.get("rect") or {}
+    if s_rect and l_rect:
+        moved = (abs(s_rect.get("left", 0) - l_rect.get("left", 0)) > _RECT_TOL or
+                 abs(s_rect.get("top", 0) - l_rect.get("top", 0)) > _RECT_TOL or
+                 abs(s_rect.get("right", 0) - l_rect.get("right", 0)) > _RECT_TOL or
+                 abs(s_rect.get("bottom", 0) - l_rect.get("bottom", 0)) > _RECT_TOL)
+        if moved:
+            acts.append({"window": win, "action": "move",
+                         "from_rect": l_rect, "to_rect": s_rect})
+    if saved.get("foreground") and not live.get("foreground"):
+        acts.append({"window": win, "action": "focus"})
+    if not acts:
+        acts.append({"window": win, "action": "noop"})
+    return acts
+
+
+def _plan_restore(snapshot_windows, live_windows, dry_run=True):
+    """Match snapshot windows to live windows by (proc, title) and compute the
+    restore plan. Never mutates state; dry_run is informational."""
+    live_by_key = {}
+    for w in live_windows:
+        key = ((w.get("proc") or "").lower(), (w.get("title") or "").lower())
+        live_by_key.setdefault(key, []).append(w)
+    used = set()
+    actions = []
+    unmatched = []
+    matched = 0
+    for sw in snapshot_windows:
+        key = ((sw.get("proc") or "").lower(), (sw.get("title") or "").lower())
+        live = None
+        for c in live_by_key.get(key, []):
+            if id(c) not in used:
+                live = c
+                used.add(id(c))
+                break
+        if live is None:
+            unmatched.append({"proc": sw.get("proc"), "title": sw.get("title")})
+            continue
+        matched += 1
+        actions.extend(_restore_actions(sw, live))
+    return {
+        "dry_run": dry_run,
+        "matched_count": matched,
+        "unmatched_count": len(unmatched),
+        "action_count": len(actions),
+        "actions": actions,
+        "unmatched": unmatched,
+    }
+
+
+def _execute_restore(actions):
+    """Actually perform the planned actions (only when dry_run=false)."""
+    try:
+        import ctypes
+        if not hasattr(ctypes, "windll"):
+            return {"executed": 0, "error": "not on Windows"}
+    except Exception as e:
+        return {"executed": 0, "error": str(e)}
+    user32 = ctypes.windll.user32
+    SW_RESTORE, SW_MINIMIZE, SW_MAXIMIZE = 9, 6, 3
+    SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
+    executed = 0
+    for a in actions:
+        act = a.get("action")
+        if act == "noop":
+            continue
+        hwnd = a["window"]["hwnd"]
+        try:
+            if act == "minimize":
+                user32.ShowWindow(hwnd, SW_MINIMIZE)
+            elif act == "maximize":
+                user32.ShowWindow(hwnd, SW_MAXIMIZE)
+            elif act == "restore":
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            elif act == "move":
+                r = a["to_rect"]
+                user32.SetWindowPos(hwnd, 0, r["left"], r["top"],
+                                    r["right"] - r["left"], r["bottom"] - r["top"],
+                                    SWP_NOZORDER | SWP_NOACTIVATE)
+            elif act == "focus":
+                user32.SetForegroundWindow(hwnd)
+            executed += 1
+        except Exception:
+            pass
+    return {"executed": executed, "requested": len([a for a in actions if a.get("action") != "noop"])}
+
+
 def register_routes(app, state, require_auth):
 
     @app.route("/session/state", methods=["GET"])
@@ -547,6 +660,24 @@ def register_routes(app, state, require_auth):
             "windows": windows,
             "apps": sorted(apps.values(), key=lambda a: (-a["window_count"], a["name"].lower())),
         })
+
+    @app.route("/session/restore", methods=["POST"])
+    @require_auth
+    def route_session_restore():
+        """Restore window layout from a snapshot keyed on (proc, title).
+        dry_run:true (default) reports the plan only — nothing is touched.
+        dry_run:false executes it (move/resize/minimize/maximize/restore/focus)."""
+        body = _json_body() or {}
+        snapshot = body.get("snapshot") or {}
+        snapshot_windows = snapshot.get("windows") or body.get("windows") or []
+        dry_run = bool(body.get("dry_run", True))
+        if not snapshot_windows:
+            return jsonify({"ok": False, "error": "snapshot.windows (array) required"}), 400
+        plan = _plan_restore(snapshot_windows, _live_windows(), dry_run=dry_run)
+        if not dry_run:
+            plan["execution"] = _execute_restore(plan["actions"])
+        plan["ok"] = True
+        return jsonify(plan)
 
     @app.route("/session/events", methods=["GET"])
     @require_auth

@@ -421,6 +421,26 @@ def _attach_rate_limit_headers(resp):
         resp.headers["X-RateLimit-Reset"] = str(int(rl["reset"]))
     return resp
 
+
+@app.after_request
+def _record_action_audit(resp):
+    """Record mutating requests to the action audit log (routes_audit)."""
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        try:
+            from routes_audit import record_action
+            start = getattr(request, "_metrics_start", None)
+            latency = (time.time() - start) * 1000 if start else None
+            body = None
+            try:
+                body = request.get_json(silent=True)
+            except Exception:
+                pass
+            record_action(request.method, request.path, resp.status_code,
+                          getattr(g, "request_id", None), latency, body)
+        except Exception:
+            pass
+    return resp
+
 # -- Metrics Collection ---------------------------------------------
 _METRICS = {}  # path -> {"hits": int, "times": [float], "statuses": {}}
 _METRICS_LOCK = threading.Lock()
@@ -1202,6 +1222,11 @@ except ImportError:
     reg_session = None
     features["session_state"] = False
 try:
+    from routes_audit import register_routes as reg_audit
+except ImportError:
+    reg_audit = None
+    features["audit_log"] = False
+try:
     from routes_everything import register_routes as reg_everything
 except ImportError:
     reg_everything = None
@@ -1612,6 +1637,9 @@ if reg_agent_tools:
 if reg_session:
     reg_session(app, state, require_auth)
     features["session_state"] = True
+if reg_audit:
+    reg_audit(app, state, require_auth)
+    features["audit_log"] = True
 if reg_everything:
     reg_everything(app, state, require_auth)
     features["everything_search"] = True

@@ -4,6 +4,23 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.28] - 2026-12-14
+
+### Added
+
+- `POST /session/restore`: restore window layout from a snapshot keyed on
+  (proc, title). `dry_run: true` (default) returns the plan only — matched and
+  unmatched windows plus per-window actions (move/resize/minimize/maximize/
+  restore/focus/noop) — without touching anything. `dry_run: false` executes
+  the plan (ShowWindow / SetWindowPos with SWP_NOZORDER|SWP_NOACTIVATE /
+  SetForegroundWindow) and reports execution counts.
+- Action audit log (`routes_audit`): a bounded in-memory ring buffer of
+  mutating requests (POST/PUT/DELETE/PATCH), recorded via an after-request hook
+  with id, timestamp, method, path, status, request_id, and latency. Request
+  bodies are sanitized (sensitive keys redacted, values truncated). Read via
+  `GET /audit/log` (or `?since=<id>` for incremental polling), clear via
+  `POST /audit/log/clear`.
+
 ## [8.56.27] - 2026-12-14
 
 ### Added

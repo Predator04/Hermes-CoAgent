@@ -39,3 +39,46 @@ def test_session_snapshot(monkeypatch):
     assert d["windows"][0]["proc"] == "notepad.exe"
     assert d["foreground"]["title"] == "Notepad"
     assert any(a["name"] == "calc.exe" for a in d["apps"])
+
+
+def test_restore_actions_move_and_focus():
+    saved = {"proc": "notepad.exe", "title": "Notepad", "minimized": False, "maximized": False,
+             "foreground": True, "rect": {"left": 10, "top": 20, "right": 500, "bottom": 400}}
+    live = {"hwnd": 5, "title": "Notepad", "proc": "notepad.exe", "minimized": False,
+            "maximized": False, "foreground": False,
+            "rect": {"left": 0, "top": 0, "right": 400, "bottom": 300}}
+    actions = routes_session._restore_actions(saved, live)
+    acts = {a["action"] for a in actions}
+    assert "move" in acts
+    assert "focus" in acts
+    assert "noop" not in acts
+
+
+def test_restore_actions_noop():
+    saved = {"proc": "notepad.exe", "title": "Notepad", "minimized": False, "maximized": False,
+             "foreground": False, "rect": {"left": 0, "top": 0, "right": 400, "bottom": 300}}
+    live = {"hwnd": 5, "title": "Notepad", "proc": "notepad.exe", "minimized": False,
+            "maximized": False, "foreground": False,
+            "rect": {"left": 0, "top": 0, "right": 400, "bottom": 300}}
+    actions = routes_session._restore_actions(saved, live)
+    assert [a["action"] for a in actions] == ["noop"]
+
+
+def test_plan_restore_dry_run():
+    snap = [
+        {"proc": "notepad.exe", "title": "Notepad", "minimized": False, "maximized": False,
+         "foreground": True, "rect": {"left": 0, "top": 0, "right": 800, "bottom": 600}},
+        {"proc": "gone.exe", "title": "Gone", "minimized": False, "maximized": False,
+         "foreground": False, "rect": {"left": 0, "top": 0, "right": 100, "bottom": 100}},
+    ]
+    live = [
+        {"hwnd": 1, "title": "Notepad", "proc": "notepad.exe", "minimized": False,
+         "maximized": False, "foreground": False,
+         "rect": {"left": 100, "top": 100, "right": 900, "bottom": 700}},
+    ]
+    plan = routes_session._plan_restore(snap, live, dry_run=True)
+    assert plan["dry_run"] is True
+    assert plan["matched_count"] == 1
+    assert plan["unmatched_count"] == 1
+    assert any(a["action"] == "move" for a in plan["actions"])
+    assert plan["unmatched"][0]["title"] == "Gone"
