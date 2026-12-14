@@ -31,16 +31,18 @@ def route_help():
                 "mouse_scroll": {"method": "POST", "path": "/mouse/scroll", "body": {"clicks": -3}, "desc": "Scroll mouse wheel"},
                 "key_type": {"method": "POST", "path": "/key/type", "body": {"text": "hello world", "require_foreground_title": "Notepad"}, "desc": "Type text (unicode/ascii/scancode). Optional guards require_foreground_title / require_foreground_pid verify the foreground window first; on mismatch 409 with no keystrokes sent"},
                 "key_press": {"method": "POST", "path": "/key/press", "body": {"keys": ["ctrl", "c"], "require_foreground_pid": 1234}, "desc": "Press key combination. Optional require_foreground_title / require_foreground_pid guards (409 + keys_sent:0 on mismatch)"},
-                "screen": {"method": "GET", "path": "/screen", "desc": "Take screenshot (JPEG)"},
+                "screen": {"method": "GET", "path": "/screen", "desc": "Take screenshot (PNG bytes by default; ?quality=N for JPEG)"},
                 "fresh_screenshot": {"method": "GET", "path": "/screen/fresh", "desc": "Fresh full screenshot"},
+                "screen_base64": {"method": "GET", "path": "/screen/base64", "desc": "Screenshot as base64 JPEG"},
             },
             "UIA Automation": {
                 "uia_tree": {"method": "GET", "path": "/uia/tree", "desc": "Get UIA accessibility tree (flat list)"},
                 "uia_window_tree": {"method": "GET", "path": "/uia/tree/window/<name>", "desc": "UIA tree for a specific window"},
-                "uia_click": {"method": "POST", "path": "/uia/click/<index>", "desc": "Click UIA element by index"},
+                "uia_click": {"method": "POST", "path": "/uia/click", "desc": "Click UIA element by name/type"},
                 "uia_click_by_name": {"method": "POST", "path": "/uia/click_by_name", "body": {"name": "OK", "control_type": "Button"}, "desc": "Click UIA element by name/automation_id"},
-                "uia_type": {"method": "POST", "path": "/uia/type/<index>", "body": {"text": "hello"}, "desc": "Type into UIA element"},
+                "uia_type": {"method": "POST", "path": "/uia/type", "body": {"text": "hello"}, "desc": "Type into UIA element"},
                 "uia_find": {"method": "POST", "path": "/uia/find", "body": {"name": "Notepad", "control_type": "Window"}, "desc": "Find UIA element"},
+                "uia_find_hybrid": {"method": "POST", "path": "/uia/find-hybrid", "desc": "Find element (UIA → OCR fallback)"},
             },
             "SOM (Scene Object Model)": {
                 "som": {"method": "GET", "path": "/som/screenshot", "desc": "Get SOM (interactive screenshot with element boxes)"},
@@ -57,12 +59,13 @@ def route_help():
                 "process_list": {"method": "GET", "path": "/process/list", "desc": "List running processes"},
                 "process_start": {"method": "POST", "path": "/process/start", "body": {"path": "notepad.exe", "args": ""}, "desc": "Start a process"},
                 "process_kill": {"method": "POST", "path": "/process/kill", "body": {"name": "notepad.exe"}, "desc": "Kill a process by name"},
-                "window_list": {"method": "GET", "path": "/window/list", "desc": "List all visible windows"},
+                "window_list": {"method": "GET", "path": "/window/list", "query": {"all": "true|false (default false)", "visible": "true|false (default true)"}, "desc": "List windows. Default: visible on-screen top-level windows (taskbar/Alt-Tab recognizable); helper classes, minimized, and zero-size windows excluded. ?all=true (or ?visible=false) returns every enumerated window. Entries carry foreground/minimized/maximized flags, z_order, and class_name"},
                 "window_focus": {"method": "POST", "path": "/window/focus", "body": {"title": "Notepad"}, "desc": "Focus/activate a window (pid, title, or name). Restores minimized, retries SetForegroundWindow + AttachThreadInput, and returns status ok only when foreground is confirmed; otherwise status focus_failed with foreground_matches false and the actual foreground window"},
                 "window_close": {"method": "POST", "path": "/window/close", "body": {"title": "Untitled - Notepad"}, "desc": "Close a window gracefully (WM_CLOSE)"},
                 "window_minimize": {"method": "POST", "path": "/window/minimize", "body": {"title": "Notepad"}, "desc": "Minimize a window"},
                 "window_maximize": {"method": "POST", "path": "/window/maximize", "body": {"title": "Notepad"}, "desc": "Maximize a window"},
                 "window_restore": {"method": "POST", "path": "/window/restore", "body": {"title": "Notepad"}, "desc": "Restore a minimized/maximized window"},
+                "windows_activate": {"method": "POST", "path": "/windows/activate", "body": {"title": "Notepad"}, "desc": "Focus a window by title (media module alias)"},
             },
             "AI Copilot": {
                 "copilot_goal": {"method": "POST", "path": "/copilot/goal", "body": {"goal": "open notepad and type hello", "max_steps": 10}, "desc": "Execute multi-step automation goal via AI"},
@@ -111,6 +114,59 @@ def route_help():
                 "help": {"method": "GET", "path": "/help?format=json|text", "desc": "This help page"},
                 "metrics": {"method": "GET", "path": "/metrics", "desc": "Prometheus metrics"},
                 "logs": {"method": "GET", "path": "/logs", "desc": "Recent console logs"},
+            },
+            "Telemetry": {
+                "telemetry_best_strategy": {"method": "GET", "path": "/telemetry/best-strategy", "desc": "Best find strategy for app + element type"},
+            },
+            "Recordings": {
+                "recordings_start": {"method": "POST", "path": "/recordings/start", "desc": "Start screen+mic recording"},
+                "recordings_index": {"method": "POST", "path": "/recordings/index/<id>", "desc": "Build transcript + keyframe + OCR index"},
+                "recordings_issue_draft": {"method": "POST", "path": "/recordings/issue-draft", "desc": "Draft (or file) a GitHub issue from a recording"},
+            },
+            "Power & Clipboard": {
+                "power_sleep": {"method": "POST", "path": "/power/sleep", "desc": "Put system to sleep"},
+                "power_shutdown": {"method": "POST", "path": "/power/shutdown", "desc": "Shut down system"},
+                "clipboard_get": {"method": "GET", "path": "/clipboard/get", "desc": "Read clipboard"},
+                "clipboard_set": {"method": "POST", "path": "/clipboard/set", "body": {"text": "hello"}, "desc": "Write clipboard"},
+            },
+            "AI Agent Gateway": {
+                "agent_exec": {"method": "POST", "path": "/agent/exec", "desc": "Run installed AI agent CLI"},
+                "agent_exec_to_telegram": {"method": "POST", "path": "/agent/exec-to-telegram", "desc": "Run agent, deliver to Telegram"},
+            },
+            "Stealth Browser": {
+                "stealth_navigate": {"method": "POST", "path": "/stealth/navigate", "desc": "Undetectable browser navigation"},
+                "stealth_health": {"method": "GET", "path": "/stealth/health", "desc": "Browser detectability self-test"},
+            },
+            "MCP Client": {
+                "mcp_config": {"method": "GET", "path": "/mcp/config", "desc": "Generate MCP client configs"},
+                "mcp_client_register": {"method": "POST", "path": "/mcp/client/register", "desc": "Register an external MCP server (stdio/HTTP)"},
+                "mcp_client_servers": {"method": "GET", "path": "/mcp/client/servers", "desc": "List registered MCP servers"},
+                "mcp_client_tools": {"method": "GET", "path": "/mcp/client/tools", "desc": "List all tools across MCP servers"},
+                "mcp_client_call": {"method": "POST", "path": "/mcp/client/call", "desc": "Call a tool on a registered MCP server"},
+            },
+            "Skills": {
+                "skills_list": {"method": "GET", "path": "/skills/list", "desc": "List loaded agent skills"},
+                "skills_get": {"method": "GET", "path": "/skills/<name>", "desc": "Get a skill's body + bundled files"},
+                "skills_reload": {"method": "POST", "path": "/skills/reload", "desc": "Rescan the skills directory"},
+            },
+            "Governance": {
+                "governance_policy": {"method": "GET", "path": "/governance/policy", "desc": "Read the governance policy (allowlist/denylist/budgets)"},
+                "governance_status": {"method": "GET", "path": "/governance/status", "desc": "Governance + budget usage status"},
+                "governance_audit": {"method": "GET", "path": "/governance/audit", "desc": "Blocked-action audit log"},
+                "governance_redact": {"method": "POST", "path": "/governance/redact", "desc": "Redact secrets/PII from text"},
+            },
+            "Browser Companion": {
+                "companion_command": {"method": "POST", "path": "/browser/companion/command", "desc": "Send a command to the companion extension"},
+                "companion_poll": {"method": "GET", "path": "/browser/companion/poll", "desc": "Extension long-poll for pending commands"},
+                "companion_result": {"method": "POST", "path": "/browser/companion/result", "desc": "Extension posts a command result"},
+            },
+            "Deploy": {
+                "deploy_oneclick": {"method": "POST", "path": "/deploy/oneclick", "desc": "One-click deploy pipeline"},
+                "deploy_tunnel": {"method": "POST", "path": "/deploy/tunnel", "desc": "Start tunnel"},
+            },
+            "Recipes & Reminders": {
+                "recipes_run": {"method": "POST", "path": "/recipes/run", "desc": "Execute automation recipe"},
+                "reminders_list": {"method": "GET", "path": "/reminders/list", "desc": "List scheduled reminders"},
             },
         }
     }

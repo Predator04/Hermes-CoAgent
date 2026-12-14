@@ -93,7 +93,7 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `GET` | `/dashboard` | Operator web dashboard |
 | `GET` | `/metrics` | Prometheus-style metrics |
 | `GET` | `/screen/base64` | Screenshot as base64 JPEG |
-| `GET` | `/screen/png` | Screenshot as PNG |
+| `GET` | `/screen` | Screenshot as PNG bytes |
 | `POST` | `/mouse/move` | Move mouse to coordinates |
 | `POST` | `/mouse/click` | Click at coordinates |
 | `POST` | `/mouse/scroll` | Scroll at position |
@@ -109,19 +109,19 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `POST` | `/recordings/start` | Start screen+mic recording |
 | `POST` | `/recordings/index/<id>` | Build transcript + keyframe + OCR index |
 | `POST` | `/recordings/issue-draft` | Draft (or file) a GitHub issue from a recording |
-| `GET` | `/windows/list` | List all windows |
+| `GET` | `/window/list` | List windows (default: visible top-level only; `?all=true` for everything) |
 | `POST` | `/windows/activate` | Focus a window |
 | `GET` | `/process/list` | List running processes |
 | `POST` | `/process/start` | Launch a process |
 | `POST` | `/process/kill` | Kill a process |
 | `POST` | `/power/sleep` | Put system to sleep |
 | `POST` | `/power/shutdown` | Shut down system |
-| `GET` | `/clipboard` | Read clipboard |
-| `POST` | `/clipboard` | Write clipboard |
+| `GET` | `/clipboard/get` | Read clipboard |
+| `POST` | `/clipboard/set` | Write clipboard |
 | `POST` | `/agent/exec` | Run installed AI agent CLI |
 | `POST` | `/agent/exec-to-telegram` | Run agent, deliver to Telegram |
-| `POST` | `/goal-runner/start` | Start goal with progress tracking |
-| `GET` | `/goal-runner/status` | Live goal progress (SSE) |
+| `POST` | `/copilot/goal` | Start goal with progress tracking |
+| `GET` | `/copilot/goal/<goal_id>` | Live goal progress |
 | `POST` | `/browser/open` | Open browser session |
 | `POST` | `/browser/navigate/<id>` | Navigate URL in session |
 | `POST` | `/browser/click/<id>` | Click element in session |
@@ -147,7 +147,7 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `GET` | `/browser/companion/poll` | Extension long-poll for pending commands |
 | `POST` | `/browser/companion/result` | Extension posts a command result |
 | `POST` | `/deploy/oneclick` | One-click deploy pipeline |
-| `POST` | `/deploy/ngrok` | Start ngrok tunnel |
+| `POST` | `/deploy/tunnel` | Start tunnel |
 | `POST` | `/recipes/run` | Execute automation recipe |
 | `GET` | `/reminders/list` | List scheduled reminders |
 

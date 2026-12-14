@@ -6,7 +6,7 @@ import ctypes.wintypes
 import hashlib
 import math
 import random
-from flask import jsonify
+from flask import jsonify, request
 from shared import _json_body, _log, _missing_field, _result_response
 
 try:
@@ -737,33 +737,71 @@ def register_routes(app, state, require_auth):
     @app.route("/window/list", methods=["GET"])
     @require_auth
     def route_window_list():
-        """List all visible windows on the desktop with their titles and PIDs."""
+        """List windows. Default: visible, on-screen, real top-level windows
+        (taskbar/Alt-Tab recognizable) — helper/invisible classes, minimized,
+        titleless, and zero-size windows are excluded. `?all=true` (or
+        `?visible=false`) includes every enumerated window. Each entry adds
+        foreground/minimized/maximized flags, z-order, and class_name."""
+        all_windows = request.args.get("all", "false").lower() in ("1", "true", "yes")
+        if request.args.get("visible", "true").lower() in ("0", "false", "no"):
+            all_windows = True
+
+        HELPER_CLASSES = (
+            "gdi+", "desktopwindowxamlsource", "popuphost",
+            "windows.ui.core.corewindow", "windowsinputexperiencewindow",
+            "ime", "msctfimeui",
+        )
         try:
+            user32 = ctypes.windll.user32
+            fg_hwnd = user32.GetForegroundWindow()
             windows = []
             def _enum_cb(hwnd, _lparam):
-                length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+                length = user32.GetWindowTextLengthW(hwnd)
+                title = ""
                 if length > 0:
                     buff = ctypes.create_unicode_buffer(length + 1)
-                    ctypes.windll.user32.GetWindowTextW(hwnd, buff, length + 1)
+                    user32.GetWindowTextW(hwnd, buff, length + 1)
                     title = buff.value
-                    if title.strip():
-                        pid = ctypes.c_ulong()
-                        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                        rect = ctypes.wintypes.RECT()
-                        ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
-                        visible = ctypes.windll.user32.IsWindowVisible(hwnd)
-                        windows.append({
-                            "hwnd": hwnd,
-                            "pid": pid.value,
-                            "title": title[:200],
-                            "visible": bool(visible),
-                            "rect": {"left": rect.left, "top": rect.top, "right": rect.right, "bottom": rect.bottom}
-                        })
+                pid = ctypes.c_ulong()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                rect = ctypes.wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                visible = bool(user32.IsWindowVisible(hwnd))
+                minimized = bool(user32.IsIconic(hwnd))
+                cls_buff = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(hwnd, cls_buff, 256)
+                cls_name = cls_buff.value.lower()
+                w = rect.right - rect.left
+                h = rect.bottom - rect.top
+                if not all_windows:
+                    if not visible or minimized:
+                        return True
+                    if not title.strip():
+                        return True
+                    if w <= 0 or h <= 0:
+                        return True
+                    if any(hc in cls_name for hc in HELPER_CLASSES):
+                        return True
+                windows.append({
+                    "hwnd": hwnd,
+                    "pid": pid.value,
+                    "title": title[:200],
+                    "visible": visible,
+                    "rect": {"left": rect.left, "top": rect.top, "right": rect.right, "bottom": rect.bottom},
+                    "foreground": bool(hwnd == fg_hwnd),
+                    "minimized": minimized,
+                    "maximized": bool(user32.IsZoomed(hwnd)),
+                    "class_name": cls_buff.value[:120],
+                })
                 return True
             WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
             cb = WNDENUMPROC(_enum_cb)
-            ctypes.windll.user32.EnumWindows(cb, 0)
-            return jsonify({"status": "ok", "count": len(windows), "windows": windows})
+            user32.EnumWindows(cb, 0)
+            # EnumWindows enumerates top-most → bottom-most; index == z-order.
+            for i, wnd in enumerate(windows):
+                wnd["z_order"] = i
+            return jsonify({"status": "ok", "count": len(windows),
+                            "all": all_windows, "windows": windows})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 

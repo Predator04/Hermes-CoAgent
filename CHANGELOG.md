@@ -4,6 +4,34 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.13] - 2026-12-14
+
+### Fixed
+
+- `/window/list` is now agent-friendly. Default returns only visible, on-screen,
+  real top-level windows (taskbar/Alt-Tab recognizable) — invisible, minimized,
+  titleless, zero-size, and helper-class windows (GDI+, DesktopWindowXamlSource,
+  PopupHost, CoreWindow, Windows Input Experience, IME) are excluded. `?all=true`
+  (or `?visible=false`) returns every enumerated window. Entries now carry
+  `foreground`, `minimized`, `maximized`, `z_order`, and `class_name` alongside
+  the existing `hwnd`/`pid`/`rect`/`title`/`visible`.
+
+- README endpoint table reconciled against the live API: `/windows/list` →
+  `/window/list`, `/windows/activate` kept (real media-module route), `/clipboard`
+  → `/clipboard/get` + `/clipboard/set`, `/deploy/ngrok` → `/deploy/tunnel`,
+  `/goal-runner/start|status` → `/copilot/goal` + `/copilot/goal/<goal_id>`,
+  `/screen/png` → `/screen`.
+
+### Added
+
+- `/help` catalog expanded to cover every README-documented endpoint (Telemetry,
+  Recordings, Power & Clipboard, AI Agent Gateway, Stealth, MCP Client, Skills,
+  Governance, Browser Companion, Deploy, Recipes & Reminders).
+
+- New test `tests/test_readme_paths.py` asserting every README table path exists
+  in `/help`; new `tests/test_window_list.py` covering the default filter,
+  `?all=true`, flags, and z-order (Win32 mocked).
+
 ## [8.56.12] - 2026-12-14
 
 ### Fixed
