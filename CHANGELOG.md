@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.25] - 2026-12-14
+
+### Added
+
+- `POST /ocr/read`: structured full-screen OCR. Returns every word with its
+  bounding box (`bounds`), center, confidence, and line number, plus line-level
+  aggregation (words grouped by tesseract `line_num`, joined text, and a merged
+  line bounding box). Fills the gap where `/ocr/find` only surfaced boxes for a
+  search needle. Backend = tesseract via pytesseract `image_to_data` DICT.
+
 ## [8.56.24] - 2026-12-14
 
 ### Added

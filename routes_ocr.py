@@ -667,6 +667,82 @@ def ocr_find_text(text, pil_img=None, fresh=False, lang=None):
     except Exception as e:
         return [{"error": str(e)}]
 
+
+def ocr_read_text(pil_img=None, fresh=False, lang=None):
+    """Structured full-screen OCR: every word with its bounding box, plus
+    line-level aggregation (words grouped by tesseract line_num).
+
+    Returns {"words": [{text, confidence, center, bounds, line}],
+             "lines": [{line, text, word_count, bounds, center}],
+             "text": "<space-joined words>"}
+    or adds an "error" key on failure.
+    """
+    if pil_img is None:
+        pil_img = _screen_img(force=fresh)
+    if pil_img is None:
+        return {"words": [], "lines": [], "text": ""}
+    try:
+        import pytesseract
+        ocr_kwargs = {"output_type": pytesseract.Output.DICT}
+        if lang:
+            ocr_kwargs["lang"] = lang
+        data = pytesseract.image_to_data(pil_img, **ocr_kwargs)
+    except ImportError:
+        return {"words": [], "lines": [], "text": "", "error": "pytesseract not installed"}
+    except Exception as e:
+        return {"words": [], "lines": [], "text": "", "error": str(e)}
+
+    words = []
+    line_map = {}
+    text_parts = []
+    n = len(data.get("text", []))
+    line_nums = data.get("line_num") or [0] * n
+    for i in range(n):
+        txt = (data["text"][i] or "").strip()
+        if not txt:
+            continue
+        x, y = data["left"][i], data["top"][i]
+        w, h = data["width"][i], data["height"][i]
+        if w <= 5 or h <= 5:
+            continue
+        try:
+            conf = float(data["conf"][i])
+        except (TypeError, ValueError):
+            conf = -1.0
+        line_no = int(line_nums[i]) if line_nums[i] is not None else 0
+        word = {
+            "text": txt,
+            "confidence": conf,
+            "center": {"x": x + w // 2, "y": y + h // 2},
+            "bounds": {"x": x, "y": y, "width": w, "height": h},
+            "line": line_no,
+        }
+        words.append(word)
+        ln = line_map.get(line_no)
+        if ln is None:
+            ln = {"line": line_no, "words": [], "x1": x, "y1": y, "x2": x + w, "y2": y + h}
+            line_map[line_no] = ln
+        ln["words"].append(txt)
+        ln["x1"] = min(ln["x1"], x)
+        ln["y1"] = min(ln["y1"], y)
+        ln["x2"] = max(ln["x2"], x + w)
+        ln["y2"] = max(ln["y2"], y + h)
+        text_parts.append(txt)
+
+    lines_out = []
+    for line_no in sorted(line_map, key=lambda l: (line_map[l]["y1"], line_map[l]["x1"])):
+        ln = line_map[line_no]
+        lines_out.append({
+            "line": ln["line"],
+            "text": " ".join(ln["words"]),
+            "word_count": len(ln["words"]),
+            "bounds": {"x": ln["x1"], "y": ln["y1"],
+                       "width": ln["x2"] - ln["x1"], "height": ln["y2"] - ln["y1"]},
+            "center": {"x": (ln["x1"] + ln["x2"]) // 2, "y": (ln["y1"] + ln["y2"]) // 2},
+        })
+    return {"words": words, "lines": lines_out, "text": " ".join(text_parts)}
+
+
 def _fullpage_auth_headers():
     headers = {"Content-Type": "application/json"}
     try:
@@ -1099,6 +1175,19 @@ def register_routes(app, state, require_auth):
         matches = ocr_find_text(text, fresh=fresh, lang=lang)
         return jsonify({"query": text, "count": len(matches), "matches": matches,
                         "lang": lang})
+
+    @app.route("/ocr/read", methods=["POST"])
+    @require_auth
+    def route_ocr_read():
+        d = _json_body()
+        fresh = bool(d.get("fresh", False))
+        lang = d.get("lang") or None
+        result = ocr_read_text(fresh=fresh, lang=lang)
+        result["ok"] = "error" not in result
+        result["word_count"] = len(result.get("words", []))
+        result["line_count"] = len(result.get("lines", []))
+        result["lang"] = lang
+        return jsonify(result)
 
     @app.route("/visual/find", methods=["POST"])
     @require_auth

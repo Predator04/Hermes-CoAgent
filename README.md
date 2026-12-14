@@ -110,6 +110,7 @@ Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLO
 - Rate limiting: non-exempt responses carry `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers so clients can back off politely.
 - `POST /wait` blocks server-side until a condition is met (window title/process, OCR text, or UIA element) instead of the client polling in a loop.
 - `GET /echo` returns the request id, the server's view of the request headers (auth redacted), server time, and latency — for tunnel/debug triage.
+- `POST /ocr/read` returns structured full-screen OCR: every word with its bounding box/center/confidence plus line-level aggregation.
 
 ## API Reference
 
