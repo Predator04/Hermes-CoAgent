@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.23] - 2026-12-14
+
+### Added
+
+- `POST /wait`: unified server-side wait-for-condition endpoint. `condition`
+  (`window` | `text` | `element`, inferred from fields if omitted) blocks until
+  a window title/process (or foreground) matches, an OCR text substring appears,
+  or a UIA element appears. Reuses existing OCR/UIA helpers and adds the
+  previously-missing "window" condition. Returns `{ok, matched, elapsed_ms,
+  condition, ...}` with the matched window/text/element.
+
 ## [8.56.22] - 2026-12-14
 
 ### Added

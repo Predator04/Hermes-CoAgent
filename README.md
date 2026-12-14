@@ -108,6 +108,7 @@ Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLO
 - Idempotent actions: `POST /mouse/click`, `/key/type`, `/key/press`, `/chain`, `/process/start` accept an `idempotency_key` body field or `Idempotency-Key` header. Repeating a key within 120s returns the stored result with `replayed: true` instead of re-executing.
 - `GET /capabilities` returns a compact machine-readable endpoint + feature summary (auth required).
 - Rate limiting: non-exempt responses carry `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers so clients can back off politely.
+- `POST /wait` blocks server-side until a condition is met (window title/process, OCR text, or UIA element) instead of the client polling in a loop.
 
 ## API Reference
 

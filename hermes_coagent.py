@@ -752,6 +752,7 @@ def _start_office_mcp_servers():
 
 # -- Register route modules --------------------------------------
 from routes_mouse import register_routes as reg_mouse
+from routes_wait import register_routes as reg_wait
 from routes_ocr import register_routes as reg_ocr
 from routes_uia import register_routes as reg_uia
 from routes_file import register_routes as reg_file
@@ -1528,6 +1529,8 @@ if MOBILE_AVAILABLE:
 if HELP_AVAILABLE:
     reg_help(app, state, require_auth)
     features["help"] = True
+reg_wait(app, state, require_auth)
+features["wait"] = True
 reg_deploy(app, state, require_auth)
 features["deploy"] = True
 reg_stealth_browser(app, state, require_auth)
