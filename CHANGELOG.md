@@ -4,6 +4,24 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.20] - 2026-12-14
+
+### Changed
+
+- Standard error shapes (piece 3): the global error handlers now return a
+  consistent envelope `{ok: false, error, code, http}` for every unhandled
+  4xx/5xx across all endpoints (codes: `BAD_REQUEST`, `UNAUTHORIZED`,
+  `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`,
+  `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`). The existing `error`/`detail`/`path`/
+  `method` fields are preserved. Documented in `/help` (`error_shape`) and
+  README.
+
+### Fixed
+
+- `/help` auth documentation corrected (piece 4): the `exempt_paths` list now
+  matches the actual auth-exempt routes; added a note that `/help` itself
+  requires a Bearer token.
+
 ## [8.56.19] - 2026-12-14
 
 ### Added

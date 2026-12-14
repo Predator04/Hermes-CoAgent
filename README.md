@@ -92,6 +92,16 @@ All keyboard guards are opt-in and never send keystrokes on a blocked request:
 
 See `GET /help` → `governance` for the full list with example responses.
 
+## Error shape
+
+Every unhandled 4xx/5xx returns a standard envelope:
+
+```json
+{"ok": false, "error": "Not found", "code": "NOT_FOUND", "http": 404}
+```
+
+Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`. Guard failures (409) carry a `reason` field. Success responses use `ok: true` or a domain status field.
+
 ## API Reference
 
 `GET /help` returns the full endpoint catalog as JSON. `GET /help?format=text` for terminal output. `GET /help?compact=true` returns just `[{method, path, desc}]` one-liners for token-lean discovery.

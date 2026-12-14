@@ -333,28 +333,39 @@ def _rate_limit():
         return jsonify({"error": "Too many requests",
                         "retry_after": f"{1/_RATE_REFILL_PER_SEC:.1f}s"}), 429
 
-# Global error handlers
+def _std_error(code, message, status, **details):
+    """Standard error envelope: {ok:false, error, code, http} + optional details."""
+    payload = {"ok": False, "error": message, "code": code, "http": status}
+    if details:
+        payload.update(details)
+    return jsonify(payload), status
+
+
+# Global error handlers — every unhandled 4xx/5xx across all endpoints returns
+# the standard envelope {ok:false, error, code, http} (+ detail/path/method).
 @app.errorhandler(400)
-def _h400(e): return jsonify({"error": "Bad request", "detail": str(e)}), 400
+def _h400(e): return _std_error("BAD_REQUEST", "Bad request", 400, detail=str(e))
 @app.errorhandler(401)
-def _h401(e): return jsonify({"error": "Unauthorized", "detail": str(e)}), 401
+def _h401(e): return _std_error("UNAUTHORIZED", "Unauthorized", 401, detail=str(e))
 @app.errorhandler(403)
-def _h403(e): return jsonify({"error": "Forbidden", "detail": str(e)}), 403
+def _h403(e): return _std_error("FORBIDDEN", "Forbidden", 403, detail=str(e))
 @app.errorhandler(404)
-def _h404(e): return jsonify({"error": "Not found", "path": request.path}), 404
+def _h404(e): return _std_error("NOT_FOUND", "Not found", 404, path=request.path)
 @app.errorhandler(405)
-def _h405(e): return jsonify({"error": "Method not allowed", "method": request.method, "path": request.path}), 405
+def _h405(e): return _std_error("METHOD_NOT_ALLOWED", "Method not allowed", 405, method=request.method, path=request.path)
 @app.errorhandler(413)
-def _h413(e): return jsonify({"error": "Payload too large", "max_mb": 16}), 413
+def _h413(e): return _std_error("PAYLOAD_TOO_LARGE", "Payload too large", 413, max_mb=16)
 @app.errorhandler(429)
-def _h429(e): return jsonify({"error": "Too many requests"}), 429
+def _h429(e): return _std_error("TOO_MANY_REQUESTS", "Too many requests", 429)
 @app.errorhandler(500)
-def _h500(e): _log(f"[500] Internal error: {e}"); return jsonify({"error": "Internal server error"}), 500
+def _h500(e):
+    _log(f"[500] Internal error: {e}")
+    return _std_error("INTERNAL_ERROR", "Internal server error", 500)
 @app.errorhandler(Exception)
 def _h_exc(e):
     _log(f"[UNHANDLED] {type(e).__name__}: {e}")
     traceback.print_exc()
-    return jsonify({"error": "Internal server error"}), 500
+    return _std_error("INTERNAL_ERROR", "Internal server error", 500)
 
 # -- Metrics Collection ---------------------------------------------
 _METRICS = {}  # path -> {"hits": int, "times": [float], "statuses": {}}

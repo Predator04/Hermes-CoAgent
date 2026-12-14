@@ -18,10 +18,15 @@ def route_help():
         "agent": "Hermes CoAgent",
         "version": VERSION,
         "description": "Desktop automation agent — control Windows via REST API",
+        "error_shape": {
+            "envelope": {"ok": False, "error": "<human message>", "code": "<MACHINE_CODE>", "http": "<status>"},
+            "note": "Every unhandled 4xx/5xx returns this envelope (codes: BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, TOO_MANY_REQUESTS, INTERNAL_ERROR). Guard failures (409) carry a `reason` field plus meaningful HTTP status. Success responses use ok:true or a domain status field.",
+        },
         "auth": {
             "method": "Bearer token",
             "header": "Authorization: Bearer ***",
-            "exempt_paths": ["/", "/health", "/ping", "/help", "/version", "/static/"],
+            "exempt_paths": ["/", "/health", "/ping", "/version", "/favicon.ico", "/setup", "/setup-status", "/auth/dashboard-handoff/exchange", "/mobile"],
+            "note": "All other endpoints (including /help) require a Bearer token.",
         },
         "governance": {
             "title": "Input Governance (/key/type, /key/press)",
@@ -259,6 +264,7 @@ def route_help():
     if fmt == "text":
         lines = [f"HERMES COAGENT {VERSION} — HELP", "=" * 50, ""]
         lines.append("AUTH: All endpoints require header: Authorization: Bearer ***")
+        lines.append("ERROR SHAPE: unhandled 4xx/5xx -> {ok:false, error, code, http}; guards -> 409 {reason, ...}")
         lines.append("")
         for category, endpoints in help_data["features"].items():
             lines.append(f"[{category}]")
