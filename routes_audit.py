@@ -18,6 +18,7 @@ from flask import jsonify, request
 _MAX_ENTRIES = 500
 _SENSITIVE_KEYS = ("password", "passwd", "token", "secret", "auth", "api_key", "apikey")
 _MAX_VALUE_LEN = 120
+_MAX_ITEMS = 30
 
 _lock = threading.Lock()
 _log = deque(maxlen=_MAX_ENTRIES)
@@ -30,7 +31,10 @@ def _sanitize(value, key_hint=None):
     if isinstance(value, dict):
         return {k: _sanitize(v, k) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_sanitize(v) for v in value]
+        out = [_sanitize(v) for v in value[:_MAX_ITEMS]]
+        if len(value) > _MAX_ITEMS:
+            out.append(f"...({len(value) - _MAX_ITEMS} more)")
+        return out
     if isinstance(value, str):
         return value[:_MAX_VALUE_LEN] + ("..." if len(value) > _MAX_VALUE_LEN else "")
     return value
