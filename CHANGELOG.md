@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.31] - 2026-12-14
+
+### Added
+
+- `GET /health/score`: single-call health summary — uptime, version, error
+  rate, aggregate latency percentiles (p50/p90/p99), rate-limit state, and an
+  aggregate 0-100 score (100 minus error-rate and latency penalties). Read-only
+  and unauthenticated like `/health`/`/ping`.
+- `GET /capabilities?compact=true`: lean capability shape that omits the
+  `groups` manifest, returning `{capabilities, capability_count, group_count}`.
+
 ## [8.56.30] - 2026-12-14
 
 ### Added

@@ -27,7 +27,7 @@ def route_help():
         "reliability": {
             "request_id": "Every response carries X-Request-Id (echoes a client X-Request-Id when supplied); error JSON bodies also include request_id.",
             "idempotency": "POST /mouse/click, /key/type, /key/press, /chain and /process/start accept idempotency_key (body) or Idempotency-Key (header). Repeating the same key within 120s returns the stored result with replayed:true instead of re-executing.",
-            "capabilities": "GET /capabilities returns a compact machine-readable endpoint + feature summary (auth required).",
+            "capabilities": "GET /capabilities returns a machine-readable endpoint + feature summary (auth required); ?compact=true omits the groups manifest for a lean {capabilities, capability_count, group_count} shape.",
             "rate_limit": "Non-exempt responses carry X-RateLimit-Limit / X-RateLimit-Remaining / X-RateLimit-Reset headers so clients can back off politely.",
             "echo": "GET /echo returns request id, server-side headers (auth redacted), server time, and latency for tunnel/debug triage.",
         },
@@ -198,6 +198,7 @@ def route_help():
                 "help": {"method": "GET", "path": "/help?format=json|text&compact=true", "desc": "This help page. ?compact=true returns just [{method,path,desc}] one-liners for token-lean discovery"},
                 "metrics": {"method": "GET", "path": "/metrics", "desc": "Prometheus metrics"},
                 "logs": {"method": "GET", "path": "/logs", "desc": "Recent console logs"},
+                "health_score": {"method": "GET", "path": "/health/score", "desc": "Single-call health summary {ok, score (0-100), uptime_seconds, version, error_rate, total_hits, total_errors, latency_ms:{p50,p90,p99}, rate_limit:{limit,refill_per_sec,active_clients}}. Score = 100 minus error-rate and latency penalties"},
                 "audit_log": {"method": "GET", "path": "/audit/log?since=<id>", "desc": "Action audit log: bounded ring buffer of mutating requests (id, ts, method, path, status, request_id, latency_ms, sanitized params). ?since=<id> returns only entries newer than id. Sensitive keys (password/token/secret/auth) redacted"},
                 "audit_log_clear": {"method": "POST", "path": "/audit/log/clear", "desc": "Clear the action audit log"},
                 "file_watch_start": {"method": "POST", "path": "/file/watch", "body": {"path": "C:/folder", "recursive": True, "patterns": ["*.log"]}, "desc": "Start watching a folder for changes (polling, no deps). Returns {ok, watch_id}"},

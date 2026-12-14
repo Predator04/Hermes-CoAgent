@@ -63,3 +63,20 @@ def test_capabilities_endpoint():
                 "standard_error_envelope", "state_diffing_etag"):
         assert cap in d["capabilities"]
     assert isinstance(d["groups"], list)
+
+
+def test_capabilities_compact():
+    import routes_discover
+    app = Flask(__name__)
+    routes_discover.register_routes(app, None, require_auth=lambda f: f)
+
+    @app.route("/__test_route", methods=["GET"])
+    def _t():
+        return "ok"
+
+    d = app.test_client().get("/capabilities?compact=true").get_json()
+    assert d["ok"] is True
+    assert "capabilities" in d
+    assert "capability_count" in d
+    assert "group_count" in d
+    assert "groups" not in d  # lean shape omits the big manifest

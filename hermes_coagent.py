@@ -1808,6 +1808,55 @@ def route_ping():
 def route_health():
     return jsonify({"status": "ok", "agent": AGENT_NAME, "version": VERSION})
 
+
+@app.route("/health/score", methods=["GET"])
+def route_health_score():
+    """Single-call health summary: uptime, version, error rate, latency
+    percentiles, rate-limit state, and an aggregate 0-100 health score."""
+    import statistics
+    uptime = int(time.time() - state.start_time)
+    total_hits = 0
+    total_errors = 0
+    all_times = []
+    with _METRICS_LOCK:
+        for entry in _METRICS.values():
+            total_hits += entry["hits"]
+            total_errors += sum(v for k, v in entry["statuses"].items() if str(k).startswith("5"))
+            all_times.extend(entry["times"])
+    error_rate = round(total_errors / total_hits, 4) if total_hits else 0.0
+    p50 = p90 = p99 = None
+    if all_times:
+        ts = sorted(all_times)
+        n = len(ts)
+        p50 = round(ts[int(n * 0.5)], 1)
+        p90 = round(ts[int(n * 0.9)], 1)
+        p99 = round(ts[int(n * 0.99)], 1) if n > 10 else None
+    with _RATE_LOCK:
+        active_clients = len(_RATE_LIMITS)
+    score = 100
+    score -= min(40, error_rate * 200)
+    if p90 is not None:
+        if p90 > 1000:
+            score -= 15
+        elif p90 > 500:
+            score -= 10
+        elif p90 > 250:
+            score -= 5
+    score = max(0, min(100, int(round(score))))
+    return jsonify({
+        "ok": True,
+        "score": score,
+        "uptime_seconds": uptime,
+        "agent": AGENT_NAME,
+        "version": VERSION,
+        "error_rate": error_rate,
+        "total_hits": total_hits,
+        "total_errors": total_errors,
+        "latency_ms": {"p50": p50, "p90": p90, "p99": p99},
+        "rate_limit": {"limit": _RATE_MAX_TOKENS, "refill_per_sec": _RATE_REFILL_PER_SEC,
+                       "active_clients": active_clients},
+    })
+
 @app.route("/metrics", methods=["GET"])
 def route_metrics():
     """Performance metrics — response time percentiles per endpoint."""

@@ -9,7 +9,7 @@ import importlib.util
 import logging
 import shutil
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from shared import VERSION, BUILD
 
@@ -142,23 +142,33 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_capabilities():
         manifest = build_manifest(app.url_map)
+        capabilities = [
+            "state_diffing_etag",
+            "verification_flags",
+            "standard_error_envelope",
+            "idempotency_keys",
+            "request_ids",
+            "chain_actions",
+            "screen_params",
+            "process_filter",
+            "window_list_filter",
+            "uia_confidence",
+            "compact_help",
+        ]
+        if request.args.get("compact") in ("1", "true", "yes"):
+            return jsonify({
+                "ok": True,
+                "agent": "Hermes CoAgent",
+                "version": VERSION,
+                "capabilities": capabilities,
+                "capability_count": len(capabilities),
+                "group_count": len(manifest),
+            })
         return jsonify({
             "ok": True,
             "agent": "Hermes CoAgent",
             "version": VERSION,
-            "capabilities": [
-                "state_diffing_etag",
-                "verification_flags",
-                "standard_error_envelope",
-                "idempotency_keys",
-                "request_ids",
-                "chain_actions",
-                "screen_params",
-                "process_filter",
-                "window_list_filter",
-                "uia_confidence",
-                "compact_help",
-            ],
+            "capabilities": capabilities,
             "groups": manifest,
         })
 
