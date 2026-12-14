@@ -4,6 +4,54 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.17] - 2026-12-14
+
+### Added
+
+- `POST /chain` extended into a real batch endpoint: runs an ordered sequence
+  of steps server-side (`click`/`move`/`type`/`hotkey`/`scroll`/`focus`/
+  `screenshot`) in one call, returning per-step results in order plus a summary
+  (`status`, `count`, `requested`, `failed`, `halted`). `halt_on_error:true`
+  stops at the first failure. Per-step guards apply exactly as on the
+  individual endpoints — `target` preflight, `require_foreground_*` foreground
+  guard, and the `trivial_keystroke_blocked` rule for `type` — so batching does
+  not bypass governance. `screenshot` steps reuse the `/screen/base64`
+  `width`/`quality`/`region`/`monitor` params.
+
+- `GET /process/list` gains `?name=` (substring), `?sort=` (`mem`/`cpu`/`name`/
+  `pid`, default `mem`), `?limit=`, and `?fields=` projection (e.g.
+  `name,pid,memory_mb`) to trim the token-heavy payload. Filter → sort → limit
+  → project.
+
+- `GET /help?compact=true` returns a flat `[{method, path, desc}]` one-liner
+  list for token-lean discovery; the full catalog remains the default.
+
+### Changed
+
+- `/help`, OpenAPI, and README document the batch endpoint, process-list
+  filters, and compact help.
+
+## [8.56.16] - 2026-12-14
+
+### Added
+
+- `/help` (JSON + text) gains a `governance` section documenting every blocked
+  reason an agent can hit on `/key/type` and `/key/press` — including
+  `trivial_keystroke_blocked` (text of 5 chars or fewer refused before
+  injection), the `require_foreground_title`/`require_foreground_pid` guards,
+  the `target` preflight guards, and the scancode-unavailable 501 — each with
+  an example response. README gains a matching "Input Governance" section.
+
+### Fixed
+
+- `/window/list` default view now also filters the desktop shell windows
+  (`Progman` "Program Manager", `WorkerW`) and the Grass desktop helper window
+  (`io.getgrass.desktop-siw`). `?all=true` is unchanged.
+
+- Pre-existing `test_recipes.py` failure fixed: the
+  `test_recipe_verify_run_verifies_each_step_before_proceeding` fake
+  `_run_one_step` now accepts the `store` kwarg, so the full suite is green.
+
 ## [8.56.15] - 2026-12-14
 
 ### Added

@@ -81,9 +81,20 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 
 > **⚠️ Auth is opt-in.** Without `--secure` the server runs **unauthenticated** — anyone who can reach the port gets full desktop control. `--allow-external` (bind to `0.0.0.0`) is **hard-refused unless `--secure` is also passed**. For any network-exposed deployment, always run with `--secure`.
 
+## Input Governance (`/key/type`, `/key/press`)
+
+All keyboard guards are opt-in and never send keystrokes on a blocked request:
+
+- `trivial_keystroke_blocked` — `/key/type` refuses text of 5 characters or fewer (e.g. `"7*6="` → `200 {"status":"blocked","reason":"trivial_keystroke_blocked"}`; `"123+456="` is allowed).
+- `require_foreground_title` / `require_foreground_pid` guards → `409` with `keys_sent: 0` on `foreground_title_mismatch` / `foreground_pid_mismatch` (or `400` `invalid_require_foreground_pid`).
+- `target` preflight (foreground-window match + coordinate bounds) → `409` on `hwnd_mismatch` / `pid_mismatch` / `title_mismatch` / `process_mismatch` / `coord_out_of_bounds`.
+- `mode=scancode` with no UIA engine → `501`.
+
+See `GET /help` → `governance` for the full list with example responses.
+
 ## API Reference
 
-`GET /help` returns the full endpoint catalog as JSON. `GET /help?format=text` for terminal output.
+`GET /help` returns the full endpoint catalog as JSON. `GET /help?format=text` for terminal output. `GET /help?compact=true` returns just `[{method, path, desc}]` one-liners for token-lean discovery.
 
 | Method | Path | Description |
 |---|---|---|
@@ -111,7 +122,8 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `POST` | `/recordings/issue-draft` | Draft (or file) a GitHub issue from a recording |
 | `GET` | `/window/list` | List windows (default: visible top-level only; `?all=true` for everything) |
 | `POST` | `/windows/activate` | Focus a window |
-| `GET` | `/process/list` | List running processes |
+| `GET` | `/process/list` | List running processes (`?name=`, `?limit=`, `?sort=mem|cpu|name|pid`, `?fields=name,pid,memory_mb`) |
+| `POST` | `/chain` | Run a sequence of actions in one call (click/move/type/hotkey/scroll/focus/screenshot); `halt_on_error` stops at first failure; per-step guards apply as on individual endpoints |
 | `POST` | `/process/start` | Launch a process (optional `wait_for_window` seconds to resolve its real window) |
 | `POST` | `/process/kill` | Kill a process |
 | `POST` | `/power/sleep` | Put system to sleep |

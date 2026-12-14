@@ -175,3 +175,32 @@ def test_window_list_minimized_flagged_in_all(monkeypatch):
     by_hwnd = {w["hwnd"]: w for w in r.get_json()["windows"]}
     assert by_hwnd[3]["minimized"] is True
     assert by_hwnd[5]["class_name"] == "GDI+ Hook Window Class"
+
+
+def test_window_list_filters_shell_and_helper_windows(monkeypatch):
+    windows = [
+        {"hwnd": 1, "title": "Program Manager", "pid": 101, "visible": True,
+         "minimized": False, "maximized": False, "cls": "Progman", "rect": (0, 0, 1920, 1080)},
+        {"hwnd": 2, "title": "io.getgrass.desktop-siw", "pid": 102, "visible": True,
+         "minimized": False, "maximized": False, "cls": "Tauri Window", "rect": (0, 0, 400, 300)},
+        {"hwnd": 3, "title": "Shell Worker", "pid": 103, "visible": True,
+         "minimized": False, "maximized": False, "cls": "WorkerW", "rect": (0, 0, 1920, 1080)},
+        {"hwnd": 4, "title": "Real App", "pid": 104, "visible": True,
+         "minimized": False, "maximized": False, "cls": "Chrome_WidgetWin_1", "rect": (100, 100, 900, 700)},
+        {"hwnd": 5, "title": "Grass", "pid": 105, "visible": True,
+         "minimized": False, "maximized": False, "cls": "Tauri Window", "rect": (0, 0, 800, 600)},
+    ]
+    fake = FakeWindll(windows, fg_hwnd=4)
+    monkeypatch.setattr(ctypes, "windll", fake, raising=False)
+    app = Flask(__name__)
+    routes_mouse.register_routes(app, state=None, require_auth=lambda f: f)
+    c = app.test_client()
+
+    # Default: shell (Progman/WorkerW) + helper title (io.getgrass.desktop-siw)
+    # filtered out; the legitimate "Grass" Tauri window is kept.
+    r = c.get("/window/list")
+    assert [w["title"] for w in r.get_json()["windows"]] == ["Real App", "Grass"]
+
+    # ?all=true returns everything, unchanged.
+    r = c.get("/window/list?all=true")
+    assert r.get_json()["count"] == 5

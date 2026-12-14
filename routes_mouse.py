@@ -82,6 +82,23 @@ def _result_payload(result):
         return payload, status_code
     return str(payload), status_code
 
+
+def _step_failed(payload, status_code):
+    """A chain/act step counts as failed on a hard HTTP error OR a soft failure.
+
+    Soft failures: ok:false, or status in blocked/failed/focus_failed/error —
+    this is what `halt_on_error` keys off so a blocked keystroke stops the chain
+    just like a 500 would.
+    """
+    if status_code >= 400:
+        return True
+    if isinstance(payload, dict):
+        if payload.get("ok") is False:
+            return True
+        if payload.get("status") in ("blocked", "failed", "focus_failed", "error"):
+            return True
+    return False
+
 def _record_action(action_type, data, result=None):
     try:
         import coagent_features as cf
@@ -501,9 +518,106 @@ def _mouse_action(action, x, y, button="left", background=True, state=None):
     _record_action(action, {"x": x, "y": y, "button": button, "background": background}, payload)
     return jsonify(payload)
 
+def _focus_chain_step(action):
+    """Focus a window by pid/title/name for use inside /chain (and /act) steps.
+
+    Returns the same {status, foreground_matches, hwnd, pid, title} shape as
+    POST /window/focus, so a chain step can branch on the result.
+    """
+    pid = action.get("pid")
+    title = action.get("title")
+    name = action.get("name")
+    if not any([pid, title, name]):
+        return {"status": "error", "error": "focus step needs pid, title, or name"}, 400
+    try:
+        windows = []
+        def _cb(hwnd, _lparam):
+            length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buff = ctypes.create_unicode_buffer(length + 1)
+                ctypes.windll.user32.GetWindowTextW(hwnd, buff, length + 1)
+                t = buff.value
+                if t.strip():
+                    p = ctypes.c_ulong()
+                    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+                    windows.append((hwnd, t, p.value))
+            return True
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+        ctypes.windll.user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        matches = []
+        for hwnd, t, p in windows:
+            if pid and p == int(pid):
+                matches.append((hwnd, t, p))
+            elif title and title.lower() in t.lower():
+                matches.append((hwnd, t, p))
+            elif name:
+                proc_name = ""
+                try:
+                    import psutil
+                    proc_name = psutil.Process(p).name().lower()
+                except Exception:
+                    pass
+                if name.lower() in t.lower() or name.lower() in proc_name:
+                    matches.append((hwnd, t, p))
+        if not matches:
+            return {"status": "focus_failed", "error": "no window matched",
+                    "foreground_matches": False, "total_matches": 0}, 404
+        hwnd, t, p = matches[0]
+        ok = _activate_window_foreground(hwnd)
+        fg = _fg_window_info()
+        confirmed = bool(ok and fg and fg.get("hwnd") == hwnd)
+        result = {
+            "status": "ok" if confirmed else "focus_failed",
+            "action": "window_focus",
+            "hwnd": hwnd, "pid": p, "title": t[:200],
+            "foreground_matches": confirmed,
+            "total_matches": len(matches),
+        }
+        if not confirmed:
+            result["foreground"] = {
+                "hwnd": fg.get("hwnd") if fg else None,
+                "pid": fg.get("pid") if fg else None,
+                "title": (fg.get("title", "")[:200] if fg else ""),
+            }
+        return result
+    except Exception as e:
+        return {"status": "error", "error": str(e)}, 500
+
+
+def _screenshot_chain_step(action):
+    """Capture a (optionally region/width/quality) screenshot as a chain step."""
+    from routes_ocr import _screen_payload, _parse_region
+    region = action.get("region")
+    if isinstance(region, str):
+        try:
+            region = _parse_region(region)
+        except ValueError as e:
+            return {"ok": False, "error": str(e), "code": "BAD_REGION"}, 400
+    monitor = action.get("monitor", 0)
+    try:
+        monitor = int(monitor)
+    except (TypeError, ValueError):
+        monitor = 0
+    payload = _screen_payload(monitor_index=monitor,
+                              width=action.get("width"),
+                              quality=action.get("quality"),
+                              region=region)
+    if payload.get("ok"):
+        return payload
+    return {**payload, "code": "CAPTURE_FAILED"}, 500
+
+
 def _execute_action_wrapper(action, state=None):
-    """Execute a stored action dict."""
+    """Execute a stored action dict (shared by /chain and /act).
+
+    Guards apply per-step exactly as they do on the individual endpoints:
+    `target` preflight, `require_foreground_*` foreground guard, and the
+    trivial-keystroke block for `type` — so batching never bypasses governance.
+    """
     _ok, _err = _preflight_guard(action)
+    if not _ok:
+        return _err
+    _ok, _err = _foreground_guard(action)
     if not _ok:
         return _err
     typ = action.get("type", "")
@@ -514,11 +628,18 @@ def _execute_action_wrapper(action, state=None):
         return _mouse_action("move", action.get("x", 0), action.get("y", 0),
                              "left", True, state)
     elif typ == "type":
-        return _key_action("type", action.get("text", ""), state)
+        text = action.get("text", "")
+        if len(text) <= 5:
+            return jsonify({"status": "blocked", "reason": "trivial_keystroke_blocked"})
+        return _key_action("type", text, state)
     elif typ == "hotkey":
         return _key_action("hotkey", action.get("keys", []), state)
     elif typ == "scroll":
         return _scroll_action(action.get("clicks", -3), state)
+    elif typ == "focus":
+        return _focus_chain_step(action)
+    elif typ == "screenshot":
+        return _screenshot_chain_step(action)
     return jsonify({"error": f"Unknown action type: {typ}"}), 400
 
 def _type_unicode(text, interval=0.0):
@@ -750,6 +871,10 @@ def register_routes(app, state, require_auth):
             "gdi+", "desktopwindowxamlsource", "popuphost",
             "windows.ui.core.corewindow", "windowsinputexperiencewindow",
             "ime", "msctfimeui",
+            "progman", "workerw",  # desktop shell ("Program Manager") + shell worker
+        )
+        HELPER_TITLES = (
+            "io.getgrass.desktop-siw",  # Grass desktop helper/shell window
         )
         try:
             user32 = ctypes.windll.user32
@@ -781,6 +906,8 @@ def register_routes(app, state, require_auth):
                     if w <= 0 or h <= 0:
                         return True
                     if any(hc in cls_name for hc in HELPER_CLASSES):
+                        return True
+                    if any(ht in title.lower() for ht in HELPER_TITLES):
                         return True
                 windows.append({
                     "hwnd": hwnd,
@@ -1129,14 +1256,37 @@ def register_routes(app, state, require_auth):
     def route_chain():
         d = _json_body()
         actions = d.get("actions", [])
+        halt_on_error = bool(d.get("halt_on_error", False))
+        if not isinstance(actions, list):
+            return jsonify({"error": "actions must be a list", "code": "BAD_ACTIONS"}), 400
         results = []
+        failed = 0
         for a in actions:
+            if not isinstance(a, dict):
+                results.append({"ok": False, "error": "each step must be an object",
+                                "code": "BAD_STEP"})
+                failed += 1
+                if halt_on_error:
+                    break
+                continue
             r = _execute_action_wrapper(a, state)
             payload, status_code = _result_payload(r)
+            step_failed = _step_failed(payload, status_code)
             if status_code >= 400 and isinstance(payload, dict):
                 payload = {**payload, "status_code": status_code}
             results.append(payload)
-        return jsonify({"status": "ok", "count": len(results), "results": results})
+            if step_failed:
+                failed += 1
+                if halt_on_error:
+                    break
+        return jsonify({
+            "status": "ok",
+            "count": len(results),
+            "requested": len(actions),
+            "failed": failed,
+            "halted": bool(halt_on_error and failed > 0 and len(results) < len(actions)),
+            "results": results,
+        })
 
     @app.route("/act", methods=["POST"])
     @require_auth

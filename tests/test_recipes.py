@@ -73,7 +73,7 @@ def test_recipe_verify_run_verifies_each_step_before_proceeding(tmp_path, monkey
     client = _client(tmp_path, monkeypatch)
     calls = []
 
-    def fake_run_one_step(step, previous, auth_header):
+    def fake_run_one_step(step, previous, auth_header, store=None):
         calls.append(("run", step["action"]))
         return {"status": "ok", "result": {"status": "ok"}}
 

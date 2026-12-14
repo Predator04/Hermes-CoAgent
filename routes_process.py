@@ -571,6 +571,26 @@ def _kill_error_response(e):
     return jsonify({"error": str(e)}), 400
 
 
+def _filter_processes(processes, name=None, sort="mem", limit=None, fields=None):
+    """Apply name filter -> sort -> limit -> field projection to a process list."""
+    if name:
+        needle = str(name).lower()
+        processes = [p for p in processes if needle in str(p.get("name") or "").lower()]
+    sort = (sort or "mem").lower()
+    key_map = {"mem": "memory_mb", "memory": "memory_mb", "cpu": "cpu_percent",
+               "name": "name", "pid": "pid"}
+    sort_key = key_map.get(sort, "memory_mb")
+    reverse = sort not in ("name", "pid")
+    processes = sorted(processes, key=lambda p: p.get(sort_key) or 0, reverse=reverse)
+    if limit is not None:
+        processes = processes[:limit]
+    if fields:
+        keep = [f.strip() for f in str(fields).split(",") if f.strip()]
+        if keep:
+            processes = [{k: p.get(k) for k in keep if k in p} for p in processes]
+    return processes
+
+
 def register_routes(app, state, require_auth):
     @app.route("/process/list", methods=["GET"])
     @require_auth
@@ -578,9 +598,20 @@ def register_routes(app, state, require_auth):
         try:
             from flask import request
             limit = request.args.get("limit")
-            limit = min(max(int(limit), 1), 1000) if limit else None
-            processes = _process_list_psutil(limit) if HAS_PSUTIL else _process_list_wmic(limit)
-            return jsonify({"processes": processes, "count": len(processes), "psutil": HAS_PSUTIL})
+            try:
+                limit = min(max(int(limit), 1), 1000) if limit else None
+            except (TypeError, ValueError):
+                return jsonify({"error": "limit must be an integer", "code": "BAD_LIMIT"}), 400
+            processes = _process_list_psutil() if HAS_PSUTIL else _process_list_wmic()
+            processes = _filter_processes(
+                processes,
+                name=request.args.get("name"),
+                sort=request.args.get("sort", "mem"),
+                limit=limit,
+                fields=request.args.get("fields"),
+            )
+            return jsonify({"processes": processes, "count": len(processes),
+                            "psutil": HAS_PSUTIL, "sort": request.args.get("sort", "mem")})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 

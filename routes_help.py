@@ -23,6 +23,69 @@ def route_help():
             "header": "Authorization: Bearer ***",
             "exempt_paths": ["/", "/health", "/ping", "/help", "/version", "/static/"],
         },
+        "governance": {
+            "title": "Input Governance (/key/type, /key/press)",
+            "note": "Every guard below is opt-in and returns a structured response with no keystrokes sent. Omitting the guard fields leaves behavior unchanged.",
+            "reasons": [
+                {
+                    "reason": "trivial_keystroke_blocked",
+                    "endpoint": "/key/type",
+                    "rule": "text of 5 characters or fewer is refused before any keystroke lands (stray Enter / mis-parsed token protection).",
+                    "http": 200,
+                    "example_response": {"status": "blocked", "reason": "trivial_keystroke_blocked"},
+                    "note": "\"7*6=\" (4 chars) blocked; \"123+456=\" (8 chars) allowed.",
+                },
+                {
+                    "reason": "foreground_title_mismatch",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "require_foreground_title present and the foreground title does not contain it.",
+                    "http": 409,
+                    "example_response": {"error": "key guard: foreground title does not match require_foreground_title", "reason": "foreground_title_mismatch", "foreground": {"hwnd": 0, "pid": 0, "title": "...", "process": "..."}, "keys_sent": 0},
+                },
+                {
+                    "reason": "foreground_pid_mismatch",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "require_foreground_pid present and differs from the foreground pid.",
+                    "http": 409,
+                    "example_response": {"error": "key guard: foreground PID does not match require_foreground_pid", "reason": "foreground_pid_mismatch", "keys_sent": 0},
+                },
+                {
+                    "reason": "invalid_require_foreground_pid",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "require_foreground_pid present but not an integer.",
+                    "http": 400,
+                    "example_response": {"error": "key guard: require_foreground_pid must be an integer", "reason": "invalid_require_foreground_pid"},
+                },
+                {
+                    "reason": "fg_window_unavailable",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "a foreground guard is active but the foreground window cannot be resolved.",
+                    "http": 409,
+                    "example_response": {"error": "key guard: cannot resolve foreground window", "reason": "fg_window_unavailable", "keys_sent": 0},
+                },
+                {
+                    "reason": "hwnd_mismatch | pid_mismatch | title_mismatch | process_mismatch",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "a `target` object was supplied and the foreground window does not match it.",
+                    "http": 409,
+                    "example_response": {"error": "input preflight: foreground window does not match target", "reason": "pid_mismatch", "foreground": {"hwnd": 0, "pid": 0, "title": "...", "process": "..."}, "target": {"pid": 1234}},
+                },
+                {
+                    "reason": "coord_out_of_bounds",
+                    "endpoint": "/key/type, /key/press",
+                    "rule": "a `target` object was supplied and a coordinate falls outside its window rect.",
+                    "http": 409,
+                    "example_response": {"error": "input preflight: coordinates outside target window", "reason": "coord_out_of_bounds", "point": {"x": 0, "y": 0}, "rect": {"left": 0, "top": 0, "right": 0, "bottom": 0}},
+                },
+                {
+                    "reason": "scancode_unavailable",
+                    "endpoint": "/key/type (mode=scancode)",
+                    "rule": "mode=scancode requested but the uia_engine module is unavailable.",
+                    "http": 501,
+                    "example_response": {"error": "uia_engine unavailable for scancode typing"},
+                },
+            ],
+        },
         "features": {
             "Core Desktop Control": {
                 "mouse_click": {"method": "POST", "path": "/mouse/click", "body": {"x": 100, "y": 200, "button": "left"}, "desc": "Click at screen coordinates"},
@@ -56,7 +119,8 @@ def route_help():
                 "ocr_click": {"method": "POST", "path": "/ocr/click", "body": {"text": "OK", "occurrence": 0}, "desc": "Find text and click it"},
             },
             "Process & Window Management": {
-                "process_list": {"method": "GET", "path": "/process/list", "desc": "List running processes"},
+                "process_list": {"method": "GET", "path": "/process/list", "query": {"name": "substring filter on process name", "limit": "max rows (1-1000)", "sort": "mem|cpu|name|pid (default mem)", "fields": "comma-separated projection e.g. name,pid,memory_mb"}, "desc": "List running processes (filter -> sort -> limit -> project)"},
+                "chain": {"method": "POST", "path": "/chain", "body": {"actions": [{"type": "focus", "title": "Notepad"}, {"type": "type", "text": "hello world"}, {"type": "screenshot", "width": 800, "quality": 40}], "halt_on_error": True}, "desc": "Run a sequence of actions server-side in one call. Step types: click, move, type, hotkey, scroll, focus, screenshot. Per-step guards apply exactly as individual calls (target preflight, require_foreground_*, trivial_keystroke_blocked). halt_on_error:true stops at first failure. Returns {status, count, requested, failed, halted, results}"},
                 "process_start": {"method": "POST", "path": "/process/start", "body": {"path": "notepad.exe", "args": "", "wait_for_window": 5}, "desc": "Start a process. Optional wait_for_window (seconds, default 0) polls for the launched process's real top-level window (handles UWP/launcher stubs where window pid differs from spawned pid); returns window {hwnd,pid,title,rect} or window:null + window_reason"},
                 "process_kill": {"method": "POST", "path": "/process/kill", "body": {"name": "notepad.exe"}, "desc": "Kill a process by name"},
                 "window_list": {"method": "GET", "path": "/window/list", "query": {"all": "true|false (default false)", "visible": "true|false (default true)"}, "desc": "List windows. Default: visible on-screen top-level windows (taskbar/Alt-Tab recognizable); helper classes, minimized, and zero-size windows excluded. ?all=true (or ?visible=false) returns every enumerated window. Entries carry foreground/minimized/maximized flags, z_order, and class_name"},
@@ -111,7 +175,7 @@ def route_help():
             "System": {
                 "ping": {"method": "GET", "path": "/ping", "desc": "Health ping"},
                 "version": {"method": "GET", "path": "/version", "desc": "Version and feature list"},
-                "help": {"method": "GET", "path": "/help?format=json|text", "desc": "This help page"},
+                "help": {"method": "GET", "path": "/help?format=json|text&compact=true", "desc": "This help page. ?compact=true returns just [{method,path,desc}] one-liners for token-lean discovery"},
                 "metrics": {"method": "GET", "path": "/metrics", "desc": "Prometheus metrics"},
                 "logs": {"method": "GET", "path": "/logs", "desc": "Recent console logs"},
             },
@@ -171,6 +235,26 @@ def route_help():
         }
     }
 
+    if request.args.get("compact", "").lower() in ("1", "true", "yes"):
+        endpoints = []
+        for _category, eps in help_data["features"].items():
+            for _name, info in eps.items():
+                desc = info.get("desc", "") or ""
+                if len(desc) > 64:
+                    desc = desc[:63].rstrip() + "…"
+                endpoints.append({
+                    "method": info.get("method", ""),
+                    "path": info.get("path", ""),
+                    "desc": desc,
+                })
+        return jsonify({
+            "agent": "Hermes CoAgent",
+            "version": VERSION,
+            "compact": True,
+            "count": len(endpoints),
+            "endpoints": endpoints,
+        })
+
     if fmt == "text":
         lines = [f"HERMES COAGENT {VERSION} — HELP", "=" * 50, ""]
         lines.append("AUTH: All endpoints require header: Authorization: Bearer ***")
@@ -184,6 +268,18 @@ def route_help():
                 parts.append(f"          {info['desc']}")
                 lines.append("\n".join(parts))
             lines.append("")
+        gov = help_data.get("governance", {})
+        if gov:
+            lines.append(f"[{gov.get('title', 'Governance')}]")
+            lines.append(gov.get("note", ""))
+            lines.append("")
+            for r in gov.get("reasons", []):
+                lines.append(f"  {r['reason']}  ({r['endpoint']}, HTTP {r['http']})")
+                lines.append(f"      Rule: {r['rule']}")
+                lines.append(f"      Example response: {json.dumps(r.get('example_response', {}))}")
+                if r.get("note"):
+                    lines.append(f"      {r['note']}")
+                lines.append("")
         return Response("\n".join(lines), mimetype="text/plain; charset=utf-8")
 
     return jsonify(help_data)
