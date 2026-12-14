@@ -4,6 +4,19 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.19] - 2026-12-14
+
+### Added
+
+- Verification flags on actions (piece 2): `/mouse/click`, `/key/type`,
+  `/key/press`, and `/chain`/`/act` steps now accept an optional `verify` flag.
+  When set, the response gains `verified` (bool) + `evidence` (`screen_changed`,
+  before/after frame hashes, and `foreground_matches` when a
+  `require_foreground_*` guard is present). `verify: {"text": "needle"}` on
+  `type` additionally OCR-checks that the typed text actually landed
+  (`text_present`). Backward compatible: omitting `verify` leaves the response
+  shape exactly as before.
+
 ## [8.56.18] - 2026-12-14
 
 ### Added

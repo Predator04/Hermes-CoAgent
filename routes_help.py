@@ -88,12 +88,12 @@ def route_help():
         },
         "features": {
             "Core Desktop Control": {
-                "mouse_click": {"method": "POST", "path": "/mouse/click", "body": {"x": 100, "y": 200, "button": "left"}, "desc": "Click at screen coordinates"},
+                "mouse_click": {"method": "POST", "path": "/mouse/click", "body": {"x": 100, "y": 200, "button": "left", "verify": True}, "desc": "Click at screen coordinates. Optional verify:true (or {\"text\":...} for type) adds verified + evidence {screen_changed, foreground_matches?, text_present?} after the action"},
                 "mouse_move": {"method": "POST", "path": "/mouse/move", "body": {"x": 100, "y": 200}, "desc": "Move mouse to coordinates"},
                 "mouse_drag": {"method": "POST", "path": "/mouse/drag", "body": {"x": 100, "y": 200, "x2": 300, "y2": 400}, "desc": "Drag from (x,y) to (x2,y2)"},
                 "mouse_scroll": {"method": "POST", "path": "/mouse/scroll", "body": {"clicks": -3}, "desc": "Scroll mouse wheel"},
-                "key_type": {"method": "POST", "path": "/key/type", "body": {"text": "hello world", "require_foreground_title": "Notepad"}, "desc": "Type text (unicode/ascii/scancode). Optional guards require_foreground_title / require_foreground_pid verify the foreground window first; on mismatch 409 with no keystrokes sent"},
-                "key_press": {"method": "POST", "path": "/key/press", "body": {"keys": ["ctrl", "c"], "require_foreground_pid": 1234}, "desc": "Press key combination. Optional require_foreground_title / require_foreground_pid guards (409 + keys_sent:0 on mismatch)"},
+                "key_type": {"method": "POST", "path": "/key/type", "body": {"text": "hello world", "require_foreground_title": "Notepad", "verify": True}, "desc": "Type text (unicode/ascii/scancode). Optional guards require_foreground_title / require_foreground_pid verify the foreground window first; on mismatch 409 with no keystrokes sent. Optional verify:true adds verified + evidence {screen_changed, ...}; verify:{\"text\":\"needle\"} also OCR-checks the text landed"},
+                "key_press": {"method": "POST", "path": "/key/press", "body": {"keys": ["ctrl", "c"], "require_foreground_pid": 1234, "verify": True}, "desc": "Press key combination. Optional require_foreground_title / require_foreground_pid guards (409 + keys_sent:0 on mismatch). Optional verify:true adds verified + evidence"},
                 "screen": {"method": "GET", "path": "/screen", "desc": "Take screenshot (PNG bytes by default; ?quality=N for JPEG)"},
                 "fresh_screenshot": {"method": "GET", "path": "/screen/fresh", "desc": "Fresh full screenshot"},
                 "screen_base64": {"method": "GET", "path": "/screen/base64", "query": {"width": "downscale to max width (aspect preserved, never upscales)", "quality": "1-100 → JPEG (omitted → PNG)", "monitor": "monitor index (0 = virtual screen)", "region": "x,y,width,height crop (applied before width/quality)"}, "desc": "Screenshot as base64. Response: {ok, data, format, width, height, etag, scaled?, region?, monitor_index?}. Supports If-None-Match → 304 (etag = sha256 of frame)"},

@@ -72,6 +72,77 @@ def _screen_hash():
         _log(f"Click retry screenshot hash failed: {type(e).__name__}: {e}")
         return None
 
+
+def _verify_requested(d):
+    """True when a request/action carries a truthy `verify` flag."""
+    v = d.get("verify") if isinstance(d, dict) else None
+    if v is None or v is False:
+        return False
+    if isinstance(v, dict):
+        return bool(v)
+    return True
+
+
+def _verify_action_landed(action_type, d, before_hash):
+    """Compute post-action verification. Returns (verified, evidence).
+
+    Signals (all best-effort heuristics, not proof):
+      - screen_changed: frame hash differs before/after
+      - foreground_matches: when require_foreground_* was supplied, still matches
+      - text_present (type only, verify.text given): OCR sees the text
+    `verified` = text_present (when a text needle is requested) else screen_changed.
+    """
+    evidence = {}
+    after_hash = _screen_hash()
+    screen_changed = bool(before_hash and after_hash and before_hash != after_hash)
+    evidence["screen_changed"] = screen_changed
+    evidence["before_hash"] = before_hash
+    evidence["after_hash"] = after_hash
+
+    if d.get("require_foreground_title") or d.get("require_foreground_pid"):
+        fg = _fg_window_info()
+        fg_ok = None
+        if fg:
+            fg_ok = True
+            if d.get("require_foreground_title") and str(d["require_foreground_title"]).lower() not in fg["title"].lower():
+                fg_ok = False
+            if d.get("require_foreground_pid"):
+                try:
+                    fg_ok = fg_ok and (int(d["require_foreground_pid"]) == fg["pid"])
+                except (TypeError, ValueError):
+                    fg_ok = False
+            evidence["foreground_matches"] = fg_ok
+            evidence["foreground"] = {"title": fg["title"][:200], "pid": fg["pid"]}
+
+    text_needle = None
+    v = d.get("verify")
+    if isinstance(v, dict):
+        text_needle = v.get("text")
+    if text_needle and action_type == "type":
+        try:
+            from routes_uia import _ocr_screen_text
+            screen_text = _ocr_screen_text() or ""
+        except Exception:
+            screen_text = ""
+        text_present = bool(screen_text and str(text_needle).lower() in screen_text.lower())
+        evidence["text_present"] = text_present
+        evidence["text_needle"] = str(text_needle)
+        return text_present, evidence
+    return screen_changed, evidence
+
+
+def _merge_verify(result, action_type, d, before_hash):
+    """Attach `verified` + `evidence` to an action's response, otherwise unchanged."""
+    payload, status_code = _result_payload(result)
+    if not isinstance(payload, dict):
+        payload = {"result": payload}
+    verified, evidence = _verify_action_landed(action_type, d, before_hash)
+    payload["verified"] = verified
+    payload["evidence"] = evidence
+    if status_code != 200:
+        return jsonify(payload), status_code
+    return jsonify(payload)
+
 def _response_failed(result):
     if isinstance(result, tuple):
         try:
@@ -643,10 +714,12 @@ def _execute_action_wrapper(action, state=None):
     _ok, _err = _foreground_guard(action)
     if not _ok:
         return _err
+    before_hash = _screen_hash() if _verify_requested(action) else None
     typ = action.get("type", "")
     if typ == "click":
-        return _mouse_action("click", action.get("x", 0), action.get("y", 0),
-                             action.get("button", "left"), action.get("background", True), state)
+        result = _mouse_action("click", action.get("x", 0), action.get("y", 0),
+                               action.get("button", "left"), action.get("background", True), state)
+        return _merge_verify(result, "click", action, before_hash) if before_hash is not None else result
     elif typ == "move":
         return _mouse_action("move", action.get("x", 0), action.get("y", 0),
                              "left", True, state)
@@ -654,9 +727,11 @@ def _execute_action_wrapper(action, state=None):
         text = action.get("text", "")
         if len(text) <= 5:
             return jsonify({"status": "blocked", "reason": "trivial_keystroke_blocked"})
-        return _key_action("type", text, state)
+        result = _key_action("type", text, state)
+        return _merge_verify(result, "type", action, before_hash) if before_hash is not None else result
     elif typ == "hotkey":
-        return _key_action("hotkey", action.get("keys", []), state)
+        result = _key_action("hotkey", action.get("keys", []), state)
+        return _merge_verify(result, "hotkey", action, before_hash) if before_hash is not None else result
     elif typ == "scroll":
         return _scroll_action(action.get("clicks", -3), state)
     elif typ == "focus":
@@ -846,11 +921,16 @@ def register_routes(app, state, require_auth):
             _log(f"[GUARD] Blocked click at (0,0) from caller")
             return jsonify({"status": "blocked", "reason": "click_at_origin_blocked", "x": 0, "y": 0})
         retry = _as_bool(d.get("retry"), True)
+        before_hash = _screen_hash() if _verify_requested(d) else None
         if retry:
-            return _mouse_click_with_retry(x, y,
-                                           d.get("button", "left"), d.get("background", True), state)
-        return _mouse_action("click", x, y,
-                             d.get("button", "left"), d.get("background", True), state)
+            result = _mouse_click_with_retry(x, y,
+                                             d.get("button", "left"), d.get("background", True), state)
+        else:
+            result = _mouse_action("click", x, y,
+                                   d.get("button", "left"), d.get("background", True), state)
+        if before_hash is not None:
+            return _merge_verify(result, "click", d, before_hash)
+        return result
 
     @app.route("/mouse/click/focus", methods=["POST"])
     @require_auth
@@ -1253,6 +1333,7 @@ def register_routes(app, state, require_auth):
             return _err
         text = d.get("text", "")
         mode = str(d.get("mode", "unicode")).lower()
+        before_hash = _screen_hash() if _verify_requested(d) else None
         if len(text) <= 5:
             _log(f"[GUARD] Blocked short/trivial keystroke: '{text}'")
             return jsonify({"status": "blocked", "reason": "trivial_keystroke_blocked"})
@@ -1282,7 +1363,10 @@ def register_routes(app, state, require_auth):
             return jsonify({"status": "ok", "action": "type", "mode": "ascii", "chars": len(text)})
         # Default: unicode (SendInput KEYEVENTF_UNICODE) -- layout-independent,
         # handles CJK/emoji/accented text without an active IME.
-        return _key_action("type", text, state)
+        result = _key_action("type", text, state)
+        if before_hash is not None:
+            return _merge_verify(result, "type", d, before_hash)
+        return result
 
     @app.route("/key/method", methods=["GET"])
     @require_auth
@@ -1307,7 +1391,11 @@ def register_routes(app, state, require_auth):
         _ok, _err = _foreground_guard(d)
         if not _ok:
             return _err
-        return _key_action("hotkey", d.get("keys", []), state)
+        before_hash = _screen_hash() if _verify_requested(d) else None
+        result = _key_action("hotkey", d.get("keys", []), state)
+        if before_hash is not None:
+            return _merge_verify(result, "hotkey", d, before_hash)
+        return result
 
     @app.route("/chain", methods=["POST"])
     @require_auth
