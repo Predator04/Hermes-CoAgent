@@ -107,6 +107,7 @@ Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLO
 - Every response carries an `X-Request-Id` header (echoing a client-supplied `X-Request-Id`). Error JSON bodies include the id inline.
 - Idempotent actions: `POST /mouse/click`, `/key/type`, `/key/press`, `/chain`, `/process/start` accept an `idempotency_key` body field or `Idempotency-Key` header. Repeating a key within 120s returns the stored result with `replayed: true` instead of re-executing.
 - `GET /capabilities` returns a compact machine-readable endpoint + feature summary (auth required).
+- Rate limiting: non-exempt responses carry `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers so clients can back off politely.
 
 ## API Reference
 

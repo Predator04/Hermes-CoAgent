@@ -4,6 +4,14 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.22] - 2026-12-14
+
+### Added
+
+- Rate-limit headers: non-exempt responses now carry `X-RateLimit-Limit`,
+  `X-RateLimit-Remaining`, and `X-RateLimit-Reset` so clients can back off
+  politely instead of hammering into a 429.
+
 ## [8.56.21] - 2026-12-14
 
 ### Added

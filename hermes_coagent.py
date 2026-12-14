@@ -314,27 +314,34 @@ def _rate_cleanup():
 
 threading.Thread(target=_rate_cleanup, daemon=True).start()
 
-def _check_rate_limit() -> bool:
+def _check_rate_limit():
+    """Consume one token for this IP. Returns (allowed, remaining, reset_epoch)."""
     ip = request.remote_addr or "unknown"
     now = time.time()
     with _RATE_LOCK:
         entry = _RATE_LIMITS.get(ip)
         if entry is None:
             _RATE_LIMITS[ip] = (_RATE_MAX_TOKENS - 1, now)
-            return True
+            return True, _RATE_MAX_TOKENS - 1, now
         tokens, last = entry
         refill = _RATE_REFILL_PER_SEC * (now - last)
         tokens = min(_RATE_MAX_TOKENS, tokens + refill)
         if tokens < 1:
-            return False
+            reset = now + (1 - tokens) / _RATE_REFILL_PER_SEC
+            return False, 0, reset
         _RATE_LIMITS[ip] = (tokens - 1, now)
-        return True
+        remaining = tokens - 1
+        reset = now if remaining > 0 else now + 1.0 / _RATE_REFILL_PER_SEC
+        return True, remaining, reset
+
 
 @app.before_request
 def _rate_limit():
     if request.path in AUTH_EXEMPT_PATHS:
         return None
-    if not _check_rate_limit():
+    allowed, remaining, reset = _check_rate_limit()
+    g.rate_limit = {"limit": _RATE_MAX_TOKENS, "remaining": int(remaining), "reset": reset}
+    if not allowed:
         return jsonify({"ok": False, "error": "Too many requests",
                         "code": "TOO_MANY_REQUESTS", "http": 429,
                         "retry_after": f"{1/_RATE_REFILL_PER_SEC:.1f}s"}), 429
@@ -396,6 +403,17 @@ def _attach_request_id(resp):
                 resp.set_data(json.dumps(data))
         except Exception:
             pass
+    return resp
+
+
+@app.after_request
+def _attach_rate_limit_headers(resp):
+    """Add X-RateLimit-* headers so clients can back off politely."""
+    rl = getattr(g, "rate_limit", None)
+    if rl:
+        resp.headers["X-RateLimit-Limit"] = str(rl["limit"])
+        resp.headers["X-RateLimit-Remaining"] = str(rl["remaining"])
+        resp.headers["X-RateLimit-Reset"] = str(int(rl["reset"]))
     return resp
 
 # -- Metrics Collection ---------------------------------------------

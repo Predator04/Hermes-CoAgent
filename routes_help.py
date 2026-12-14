@@ -26,6 +26,7 @@ def route_help():
             "request_id": "Every response carries X-Request-Id (echoes a client X-Request-Id when supplied); error JSON bodies also include request_id.",
             "idempotency": "POST /mouse/click, /key/type, /key/press, /chain and /process/start accept idempotency_key (body) or Idempotency-Key (header). Repeating the same key within 120s returns the stored result with replayed:true instead of re-executing.",
             "capabilities": "GET /capabilities returns a compact machine-readable endpoint + feature summary (auth required).",
+            "rate_limit": "Non-exempt responses carry X-RateLimit-Limit / X-RateLimit-Remaining / X-RateLimit-Reset headers so clients can back off politely.",
         },
         "auth": {
             "method": "Bearer token",
