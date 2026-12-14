@@ -1058,6 +1058,58 @@ def _screen_payload(force=False, monitor_index=0, width=None, quality=None, regi
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
 
 
+def _list_monitors():
+    """Enumerate physical monitors: [{index, name, primary, x, y, width, height, work}].
+    index is 1-based to match the /screen monitor convention (0 = virtual desktop)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        if not hasattr(ctypes, "windll"):
+            return []
+    except Exception:
+        return []
+    user32 = ctypes.windll.user32
+    MONITORINFOF_PRIMARY = 0x1
+
+    class _MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+            ("szDevice", wintypes.WCHAR * 32),
+        ]
+
+    monitors = []
+    MONITORENUMPROC = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC,
+        ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def _cb(hmon, _hdc, _rect, _lparam):
+        info = _MONITORINFOEXW()
+        info.cbSize = ctypes.sizeof(_MONITORINFOEXW)
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r, wr = info.rcMonitor, info.rcWork
+            monitors.append({
+                "name": info.szDevice,
+                "primary": bool(info.dwFlags & MONITORINFOF_PRIMARY),
+                "x": r.left, "y": r.top,
+                "width": r.right - r.left, "height": r.bottom - r.top,
+                "work": {"x": wr.left, "y": wr.top,
+                         "width": wr.right - wr.left, "height": wr.bottom - wr.top},
+            })
+        return True
+
+    try:
+        user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(_cb), 0)
+    except Exception:
+        return []
+    monitors.sort(key=lambda m: (not m["primary"], m["x"], m["y"]))
+    for i, m in enumerate(monitors):
+        m["index"] = i + 1
+    return monitors
+
+
 def register_routes(app, state, require_auth):
     @app.route("/screen", methods=["GET"])
     @require_auth
@@ -1107,6 +1159,22 @@ def register_routes(app, state, require_auth):
         if "monitor" in request.args:
             payload["monitor_index"] = monitor_index
         return jsonify(payload)
+
+    @app.route("/screen/monitors", methods=["GET"])
+    @require_auth
+    def route_screen_monitors():
+        mons = _list_monitors()
+        virtual = None
+        if mons:
+            x1 = min(m["x"] for m in mons)
+            y1 = min(m["y"] for m in mons)
+            x2 = max(m["x"] + m["width"] for m in mons)
+            y2 = max(m["y"] + m["height"] for m in mons)
+            virtual = {"x": x1, "y": y1, "width": x2 - x1, "height": y2 - y1}
+        return jsonify({
+            "ok": True, "count": len(mons), "virtual": virtual, "monitors": mons,
+            "note": "monitor 0 = full virtual desktop (see 'virtual'); indexes 1..N match /screen?monitor=N and /screen/hash?monitor=N",
+        })
 
     @app.route("/screen/probe", methods=["GET"])
     @require_auth

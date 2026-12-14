@@ -112,6 +112,7 @@ def route_help():
                 "fresh_screenshot": {"method": "GET", "path": "/screen/fresh", "desc": "Fresh full screenshot"},
                 "screen_base64": {"method": "GET", "path": "/screen/base64", "query": {"width": "downscale to max width (aspect preserved, never upscales)", "quality": "1-100 → JPEG (omitted → PNG)", "monitor": "monitor index (0 = virtual screen)", "region": "x,y,width,height crop (applied before width/quality)"}, "desc": "Screenshot as base64. Response: {ok, data, format, width, height, etag, scaled?, region?, monitor_index?}. Supports If-None-Match → 304 (etag = sha256 of frame)"},
                 "screen_hash": {"method": "GET", "path": "/screen/hash", "query": {"since": "prior etag (optional)", "monitor": "monitor index"}, "desc": "Cheap screen-state fingerprint {ok, etag, changed, width, height} — no image bytes. ?since=<etag> → changed:true when the frame differs; poll this and fetch /screen/base64 only when changed"},
+                "screen_monitors": {"method": "GET", "path": "/screen/monitors", "desc": "Enumerate physical monitors {ok, count, virtual, monitors:[{index,name,primary,x,y,width,height,work}]}. index 1..N matches /screen?monitor=N and /screen/hash?monitor=N (0 = full virtual desktop, see 'virtual')"},
             },
             "UIA Automation": {
                 "uia_tree": {"method": "GET", "path": "/uia/tree", "desc": "Get UIA accessibility tree (flat list)"},
@@ -199,6 +200,11 @@ def route_help():
                 "logs": {"method": "GET", "path": "/logs", "desc": "Recent console logs"},
                 "audit_log": {"method": "GET", "path": "/audit/log?since=<id>", "desc": "Action audit log: bounded ring buffer of mutating requests (id, ts, method, path, status, request_id, latency_ms, sanitized params). ?since=<id> returns only entries newer than id. Sensitive keys (password/token/secret/auth) redacted"},
                 "audit_log_clear": {"method": "POST", "path": "/audit/log/clear", "desc": "Clear the action audit log"},
+                "file_watch_start": {"method": "POST", "path": "/file/watch", "body": {"path": "C:/folder", "recursive": True, "patterns": ["*.log"]}, "desc": "Start watching a folder for changes (polling, no deps). Returns {ok, watch_id}"},
+                "file_watch_list": {"method": "GET", "path": "/file/watch", "desc": "List active watches {ok, count, watches:[{watch_id, path, recursive, patterns, seq, change_count, snapshot_size}]}"},
+                "file_watch_stop": {"method": "DELETE", "path": "/file/watch/<watch_id>", "desc": "Stop a watch"},
+                "file_watch_changes": {"method": "GET", "path": "/file/watch/changes?watch=<id>&since=<seq>", "desc": "Poll changes (added/modified/deleted) since a sequence number {ok, watch_id, since, seq, count, changes:[{seq, ts, event, rel, path, size, mtime}]}"},
+                "file_watch_wait": {"method": "POST", "path": "/file/watch/wait", "body": {"watch_id": "1", "timeout_ms": 10000, "interval_ms": 250}, "desc": "Block until a change arrives (pairs with /wait semantics) {ok, matched, elapsed_ms, seq, count, changes}"},
             },
             "Telemetry": {
                 "telemetry_best_strategy": {"method": "GET", "path": "/telemetry/best-strategy", "desc": "Best find strategy for app + element type"},

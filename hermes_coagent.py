@@ -1227,6 +1227,11 @@ except ImportError:
     reg_audit = None
     features["audit_log"] = False
 try:
+    from routes_filewatch import register_routes as reg_filewatch
+except ImportError:
+    reg_filewatch = None
+    features["file_watch"] = False
+try:
     from routes_everything import register_routes as reg_everything
 except ImportError:
     reg_everything = None
@@ -1640,6 +1645,9 @@ if reg_session:
 if reg_audit:
     reg_audit(app, state, require_auth)
     features["audit_log"] = True
+if reg_filewatch:
+    reg_filewatch(app, state, require_auth)
+    features["file_watch"] = True
 if reg_everything:
     reg_everything(app, state, require_auth)
     features["everything_search"] = True

@@ -4,6 +4,22 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.30] - 2026-12-14
+
+### Added
+
+- File watch / change events (`routes_filewatch`): poll a folder for
+  added/modified/deleted files with a monotonic sequence number for incremental
+  reads. `POST /file/watch` (start), `GET /file/watch` (list),
+  `DELETE /file/watch/<id>` (stop), `GET /file/watch/changes?watch&since`
+  (poll), and `POST /file/watch/wait` (block until a change — pairs with the
+  `/wait` semantics). Polling-based, no external deps; bounded (32 watches,
+  500-change ring buffer per watch).
+- `GET /screen/monitors`: enumerate physical monitors (name, primary flag,
+  rect, work area) with a 1-based index matching `/screen?monitor=N` /
+  `/screen/hash?monitor=N`, plus the combined virtual-desktop rect. Completes
+  multi-monitor awareness alongside the existing per-monitor etag/hash.
+
 ## [8.56.29] - 2026-12-14
 
 ### Added
