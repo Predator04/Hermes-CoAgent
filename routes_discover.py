@@ -142,6 +142,24 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_capabilities():
         manifest = build_manifest(app.url_map)
-        return jsonify({"ok": True, "version": VERSION, "groups": manifest})
+        return jsonify({
+            "ok": True,
+            "agent": "Hermes CoAgent",
+            "version": VERSION,
+            "capabilities": [
+                "state_diffing_etag",
+                "verification_flags",
+                "standard_error_envelope",
+                "idempotency_keys",
+                "request_ids",
+                "chain_actions",
+                "screen_params",
+                "process_filter",
+                "window_list_filter",
+                "uia_confidence",
+                "compact_help",
+            ],
+            "groups": manifest,
+        })
 
     _LOGGER.info("Discover/capabilities routes registered")

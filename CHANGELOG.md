@@ -15,8 +15,10 @@ all modules and surfaced at the `/version` endpoint).
 - Request IDs: every response carries an `X-Request-Id` header (echoing a
   client-supplied `X-Request-Id`); error JSON bodies include the id inline for
   cross-log correlation.
-- `/capabilities` endpoint: compact machine-readable endpoint + feature summary
-  (auth required), so clients can discover support without parsing full `/help`.
+- `/capabilities` endpoint: the existing routes_discover endpoint now also returns
+  a `capabilities` feature-flag list (idempotency_keys, request_ids,
+  verification_flags, etc.) alongside the grouped endpoint manifest, so clients
+  can discover support without parsing full `/help`.
 
 ## [8.56.20] - 2026-12-14
 

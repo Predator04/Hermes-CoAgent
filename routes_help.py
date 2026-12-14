@@ -300,39 +300,3 @@ def route_help():
 def register_routes(app, state, require_auth):
     app.register_blueprint(help_bp)
     state.help = {"version": VERSION}
-
-    @app.route("/capabilities", methods=["GET"])
-    @require_auth
-    def route_capabilities():
-        """Compact machine-readable feature + endpoint summary (auth required)."""
-        endpoints = []
-        seen = set()
-        for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
-            if rule.endpoint == "static" or rule.rule.startswith("/static"):
-                continue
-            for m in sorted(rule.methods or ()):
-                if m in ("HEAD", "OPTIONS"):
-                    continue
-                if (m, rule.rule) in seen:
-                    continue
-                seen.add((m, rule.rule))
-                endpoints.append({"method": m, "path": rule.rule})
-        return jsonify({
-            "agent": "Hermes CoAgent",
-            "version": VERSION,
-            "capabilities": [
-                "state_diffing_etag",
-                "verification_flags",
-                "standard_error_envelope",
-                "idempotency_keys",
-                "request_ids",
-                "chain_actions",
-                "screen_params",
-                "process_filter",
-                "window_list_filter",
-                "uia_confidence",
-                "compact_help",
-            ],
-            "endpoint_count": len(endpoints),
-            "endpoints": endpoints,
-        })

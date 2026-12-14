@@ -48,20 +48,18 @@ def test_click_no_key_unchanged(monkeypatch):
 
 
 def test_capabilities_endpoint():
-    from types import SimpleNamespace
+    import routes_discover
     app = Flask(__name__)
-    routes_help.register_routes(app, SimpleNamespace(), require_auth=lambda f: f)
+    routes_discover.register_routes(app, None, require_auth=lambda f: f)
 
     @app.route("/__test_route", methods=["GET"])
     def _t():
         return "ok"
 
     d = app.test_client().get("/capabilities").get_json()
+    assert d["ok"] is True
     assert d["agent"] == "Hermes CoAgent"
     for cap in ("idempotency_keys", "request_ids", "verification_flags",
                 "standard_error_envelope", "state_diffing_etag"):
         assert cap in d["capabilities"]
-    paths = {e["path"] for e in d["endpoints"]}
-    assert "/capabilities" in paths
-    assert "/__test_route" in paths
-    assert d["endpoint_count"] == len(d["endpoints"])
+    assert isinstance(d["groups"], list)
