@@ -2,6 +2,7 @@
 import csv, io, json, os, re, shlex, subprocess, threading, time
 from flask import jsonify
 from shared import _json_body, _sanitize_path
+from shared import idempotency_key, idempotency_replay, idempotency_store
 from routes_governance import get_governor
 
 try:
@@ -643,6 +644,9 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_process_start():
         data = _json_body()
+        hit = idempotency_replay(data)
+        if hit:
+            return jsonify(hit[0]), hit[1]
         try:
             args = _parse_command(data)
             cwd = _sanitize_path(data["cwd"]) if data.get("cwd") else None
@@ -678,6 +682,9 @@ def register_routes(app, state, require_auth):
                         f"No new top-level window appeared for process {proc.pid} "
                         f"within {wait_for_window}s"
                     )
+            key = idempotency_key(data)
+            if key:
+                idempotency_store(key, payload, 200)
             return jsonify(payload)
         except Exception as e:
             return jsonify({"error": str(e)}), 400

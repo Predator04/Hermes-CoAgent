@@ -22,6 +22,8 @@ LAUNCH:
 """
 import sys, os, subprocess, threading, time, traceback
 import contextlib
+import json
+import uuid
 from collections import deque
 from datetime import datetime
 from html import escape
@@ -60,7 +62,7 @@ from shared import acquire_single_instance_lock
 from shared import VERSION, AGENT_NAME, BUILD
 
 # -- Flask setup --------------------------------------------------
-from flask import Flask, request, jsonify, Response
+from flask import Flask, request, jsonify, Response, g
 import waitress
 
 app = Flask(__name__, static_folder=None)
@@ -370,6 +372,31 @@ def _h_exc(e):
     _log(f"[UNHANDLED] {type(e).__name__}: {e}")
     traceback.print_exc()
     return _std_error("INTERNAL_ERROR", "Internal server error", 500)
+
+
+@app.after_request
+def _attach_request_id(resp):
+    """Attach a request id to every response (echoing client X-Request-Id).
+
+    The id is always in the `X-Request-Id` response header, and is also injected
+    into JSON error bodies (status >= 400) so it is visible in body-only logs.
+    Success bodies are left untouched to avoid re-serializing large payloads
+    (e.g. screenshot base64).
+    """
+    rid = getattr(g, "request_id", None)
+    if not rid:
+        rid = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+        g.request_id = rid
+    resp.headers["X-Request-Id"] = rid
+    if resp.status_code >= 400 and resp.mimetype == "application/json":
+        try:
+            data = resp.get_json()
+            if isinstance(data, dict):
+                data.setdefault("request_id", rid)
+                resp.set_data(json.dumps(data))
+        except Exception:
+            pass
+    return resp
 
 # -- Metrics Collection ---------------------------------------------
 _METRICS = {}  # path -> {"hits": int, "times": [float], "statuses": {}}

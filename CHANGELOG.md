@@ -4,6 +4,20 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.21] - 2026-12-14
+
+### Added
+
+- Idempotency keys: `/mouse/click`, `/key/type`, `/key/press`, `/chain` and
+  `/process/start` accept an `idempotency_key` body field or `Idempotency-Key`
+  header. Repeating a key within 120s returns the stored result with
+  `replayed: true` instead of re-executing — safe retries over a flaky tunnel.
+- Request IDs: every response carries an `X-Request-Id` header (echoing a
+  client-supplied `X-Request-Id`); error JSON bodies include the id inline for
+  cross-log correlation.
+- `/capabilities` endpoint: compact machine-readable endpoint + feature summary
+  (auth required), so clients can discover support without parsing full `/help`.
+
 ## [8.56.20] - 2026-12-14
 
 ### Changed

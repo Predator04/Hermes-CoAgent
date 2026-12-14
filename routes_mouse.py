@@ -9,6 +9,7 @@ import math
 import random
 from flask import jsonify, request, Response
 from shared import _json_body, _log, _missing_field, _result_response
+from shared import idempotency_key, idempotency_replay, idempotency_store
 
 try:
     import pyautogui
@@ -175,6 +176,20 @@ def _result_payload(result):
     if isinstance(payload, (dict, list, str, int, float, bool)) or payload is None:
         return payload, status_code
     return str(payload), status_code
+
+
+def _idempotency_hit(d):
+    """(payload, status) if this request is an idempotent replay, else None."""
+    return idempotency_replay(d)
+
+
+def _idempotency_save(d, result):
+    """Store the action result under its idempotency key, then return result unchanged."""
+    key = idempotency_key(d)
+    if key:
+        payload, status = _result_payload(result)
+        idempotency_store(key, payload, status)
+    return result
 
 
 def _step_failed(payload, status_code):
@@ -911,6 +926,9 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_mouse_click():
         d = _json_body()
+        hit = _idempotency_hit(d)
+        if hit:
+            return jsonify(hit[0]), hit[1]
         _ok, _err = _preflight_guard(d)
         if not _ok:
             return _err
@@ -929,8 +947,8 @@ def register_routes(app, state, require_auth):
             result = _mouse_action("click", x, y,
                                    d.get("button", "left"), d.get("background", True), state)
         if before_hash is not None:
-            return _merge_verify(result, "click", d, before_hash)
-        return result
+            return _idempotency_save(d, _merge_verify(result, "click", d, before_hash))
+        return _idempotency_save(d, result)
 
     @app.route("/mouse/click/focus", methods=["POST"])
     @require_auth
@@ -1325,6 +1343,9 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_key_type():
         d = _json_body()
+        hit = _idempotency_hit(d)
+        if hit:
+            return jsonify(hit[0]), hit[1]
         _ok, _err = _preflight_guard(d)
         if not _ok:
             return _err
@@ -1365,8 +1386,8 @@ def register_routes(app, state, require_auth):
         # handles CJK/emoji/accented text without an active IME.
         result = _key_action("type", text, state)
         if before_hash is not None:
-            return _merge_verify(result, "type", d, before_hash)
-        return result
+            return _idempotency_save(d, _merge_verify(result, "type", d, before_hash))
+        return _idempotency_save(d, result)
 
     @app.route("/key/method", methods=["GET"])
     @require_auth
@@ -1385,6 +1406,9 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_key_press():
         d = _json_body()
+        hit = _idempotency_hit(d)
+        if hit:
+            return jsonify(hit[0]), hit[1]
         _ok, _err = _preflight_guard(d)
         if not _ok:
             return _err
@@ -1394,13 +1418,16 @@ def register_routes(app, state, require_auth):
         before_hash = _screen_hash() if _verify_requested(d) else None
         result = _key_action("hotkey", d.get("keys", []), state)
         if before_hash is not None:
-            return _merge_verify(result, "hotkey", d, before_hash)
-        return result
+            return _idempotency_save(d, _merge_verify(result, "hotkey", d, before_hash))
+        return _idempotency_save(d, result)
 
     @app.route("/chain", methods=["POST"])
     @require_auth
     def route_chain():
         d = _json_body()
+        hit = _idempotency_hit(d)
+        if hit:
+            return jsonify(hit[0]), hit[1]
         actions = d.get("actions", [])
         halt_on_error = bool(d.get("halt_on_error", False))
         if not isinstance(actions, list):
@@ -1425,14 +1452,14 @@ def register_routes(app, state, require_auth):
                 failed += 1
                 if halt_on_error:
                     break
-        return jsonify({
+        return _idempotency_save(d, jsonify({
             "status": "ok",
             "count": len(results),
             "requested": len(actions),
             "failed": failed,
             "halted": bool(halt_on_error and failed > 0 and len(results) < len(actions)),
             "results": results,
-        })
+        }))
 
     @app.route("/act", methods=["POST"])
     @require_auth

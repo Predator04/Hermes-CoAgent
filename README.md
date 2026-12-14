@@ -102,6 +102,12 @@ Every unhandled 4xx/5xx returns a standard envelope:
 
 Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`. Guard failures (409) carry a `reason` field. Success responses use `ok: true` or a domain status field.
 
+## Reliability
+
+- Every response carries an `X-Request-Id` header (echoing a client-supplied `X-Request-Id`). Error JSON bodies include the id inline.
+- Idempotent actions: `POST /mouse/click`, `/key/type`, `/key/press`, `/chain`, `/process/start` accept an `idempotency_key` body field or `Idempotency-Key` header. Repeating a key within 120s returns the stored result with `replayed: true` instead of re-executing.
+- `GET /capabilities` returns a compact machine-readable endpoint + feature summary (auth required).
+
 ## API Reference
 
 `GET /help` returns the full endpoint catalog as JSON. `GET /help?format=text` for terminal output. `GET /help?compact=true` returns just `[{method, path, desc}]` one-liners for token-lean discovery.

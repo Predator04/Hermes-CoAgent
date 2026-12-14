@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -18,6 +19,70 @@ from xml.sax.saxutils import escape as _xml_escape
 import ctypes
 
 from flask import Response, jsonify, request
+
+# ---------------------------------------------------------------------------
+# Idempotency keys — safe retries over flaky tunnels
+# ---------------------------------------------------------------------------
+_IDEMPOTENCY_STORE = {}  # key -> {"payload": ..., "status": int, "expires": float}
+_IDEMPOTENCY_LOCK = threading.Lock()
+IDEMPOTENCY_WINDOW = 120.0  # seconds a key stays valid
+
+
+def idempotency_key(data=None):
+    """Return the idempotency key for a request, from body field or header."""
+    key = None
+    if isinstance(data, dict):
+        key = data.get("idempotency_key") or data.get("idempotency-key")
+    if not key:
+        key = request.headers.get("Idempotency-Key") or request.headers.get("X-Idempotency-Key")
+    if key is not None and not isinstance(key, str):
+        key = str(key)
+    return (key or "").strip() or None
+
+
+def idempotency_get(key):
+    """Return a fresh stored response ({"payload":..., "status":...}) or None."""
+    if not key:
+        return None
+    with _IDEMPOTENCY_LOCK:
+        entry = _IDEMPOTENCY_STORE.get(key)
+        if not entry:
+            return None
+        if time.time() > entry.get("expires", 0.0):
+            _IDEMPOTENCY_STORE.pop(key, None)
+            return None
+        return {"payload": entry["payload"], "status": entry["status"]}
+
+
+def idempotency_store(key, payload, status=200):
+    """Store the result of an action under its idempotency key (best-effort)."""
+    if not key:
+        return
+    with _IDEMPOTENCY_LOCK:
+        _IDEMPOTENCY_STORE[key] = {
+            "payload": payload,
+            "status": status,
+            "expires": time.time() + IDEMPOTENCY_WINDOW,
+        }
+        now = time.time()
+        stale = [k for k, v in _IDEMPOTENCY_STORE.items() if v.get("expires", 0.0) < now]
+        for k in stale:
+            _IDEMPOTENCY_STORE.pop(k, None)
+
+
+def idempotency_replay(data):
+    """Return (payload, status) if this request is an idempotent replay, else None."""
+    key = idempotency_key(data)
+    if not key:
+        return None
+    cached = idempotency_get(key)
+    if not cached:
+        return None
+    payload = cached["payload"]
+    if isinstance(payload, dict):
+        payload = dict(payload)
+        payload["replayed"] = True
+    return payload, cached["status"]
 
 # ---------------------------------------------------------------------------
 # Global subprocess.Popen patch — hide console windows on Windows

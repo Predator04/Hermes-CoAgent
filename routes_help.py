@@ -22,6 +22,11 @@ def route_help():
             "envelope": {"ok": False, "error": "<human message>", "code": "<MACHINE_CODE>", "http": "<status>"},
             "note": "Every unhandled 4xx/5xx returns this envelope (codes: BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, TOO_MANY_REQUESTS, INTERNAL_ERROR). Guard failures (409) carry a `reason` field plus meaningful HTTP status. Success responses use ok:true or a domain status field.",
         },
+        "reliability": {
+            "request_id": "Every response carries X-Request-Id (echoes a client X-Request-Id when supplied); error JSON bodies also include request_id.",
+            "idempotency": "POST /mouse/click, /key/type, /key/press, /chain and /process/start accept idempotency_key (body) or Idempotency-Key (header). Repeating the same key within 120s returns the stored result with replayed:true instead of re-executing.",
+            "capabilities": "GET /capabilities returns a compact machine-readable endpoint + feature summary (auth required).",
+        },
         "auth": {
             "method": "Bearer token",
             "header": "Authorization: Bearer ***",
@@ -295,3 +300,39 @@ def route_help():
 def register_routes(app, state, require_auth):
     app.register_blueprint(help_bp)
     state.help = {"version": VERSION}
+
+    @app.route("/capabilities", methods=["GET"])
+    @require_auth
+    def route_capabilities():
+        """Compact machine-readable feature + endpoint summary (auth required)."""
+        endpoints = []
+        seen = set()
+        for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+            if rule.endpoint == "static" or rule.rule.startswith("/static"):
+                continue
+            for m in sorted(rule.methods or ()):
+                if m in ("HEAD", "OPTIONS"):
+                    continue
+                if (m, rule.rule) in seen:
+                    continue
+                seen.add((m, rule.rule))
+                endpoints.append({"method": m, "path": rule.rule})
+        return jsonify({
+            "agent": "Hermes CoAgent",
+            "version": VERSION,
+            "capabilities": [
+                "state_diffing_etag",
+                "verification_flags",
+                "standard_error_envelope",
+                "idempotency_keys",
+                "request_ids",
+                "chain_actions",
+                "screen_params",
+                "process_filter",
+                "window_list_filter",
+                "uia_confidence",
+                "compact_help",
+            ],
+            "endpoint_count": len(endpoints),
+            "endpoints": endpoints,
+        })
