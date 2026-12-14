@@ -1,8 +1,9 @@
 """OpenAPI and Swagger UI routes for Hermes CoAgent."""
 
 from copy import deepcopy
+import re
 
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, current_app, jsonify
 
 from shared import (
     AGENT_NAME,
@@ -572,18 +573,48 @@ OPENAPI_SPEC = {
 }
 
 
-def _spec():
+def _spec(url_map=None):
     spec = deepcopy(OPENAPI_SPEC)
     spec["servers"] = [
         {"url": f"http://127.0.0.1:{SERVER_PORT}", "description": "Localhost"},
         {"url": f"http://{get_host_ip()}:{SERVER_PORT}", "description": "Detected host IP"},
     ]
+    if url_map is not None:
+        paths = spec.setdefault("paths", {})
+        for path, ops in _dynamic_paths(url_map).items():
+            if path not in paths:
+                paths[path] = ops
     return spec
+
+
+def _dynamic_paths(url_map):
+    """Auto-generate OpenAPI path entries for every route not hand-documented,
+    so the exported spec never goes stale as endpoints are added."""
+    out = {}
+    for rule in url_map.iter_rules():
+        path = rule.rule
+        if path.startswith("/static") or path.startswith("/docs"):
+            continue
+        methods = sorted(m for m in rule.methods if m in ("GET", "POST", "PUT", "DELETE", "PATCH"))
+        if not methods:
+            continue
+        openapi_path = re.sub(r"<(?:[^:>]+:)?([^>]+)>", r"{\1}", path)
+        if openapi_path in OPENAPI_SPEC["paths"]:
+            continue
+        ops = {}
+        for m in methods:
+            ops[m.lower()] = _op(
+                "CoAgent",
+                f"{m} {path}",
+                f"Auto-documented endpoint: {m} {path}",
+            )
+        out[openapi_path] = ops
+    return out
 
 
 @docs_bp.route("/docs.json", methods=["GET"])
 def route_docs_json():
-    return jsonify(_spec())
+    return jsonify(_spec(current_app.url_map))
 
 
 @docs_bp.route("/docs", methods=["GET"])

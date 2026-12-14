@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.33] - 2026-12-14
+
+### Added
+
+- `/chain` accepts `dry_run: true`: validates every step (preflight guard,
+  foreground guard, trivial-keystroke block, known action type) without
+  executing, and returns a per-step would-do/would-block plan with a reason.
+- `/docs.json` (OpenAPI 3.0 export) is now dynamic: every route in the app's
+  URL map that isn't hand-documented is auto-added as a path entry, so the
+  exported spec and Swagger UI no longer go stale as endpoints are added.
+
 ## [8.56.32] - 2026-12-14
 
 ### Fixed

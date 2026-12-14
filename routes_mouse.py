@@ -755,6 +755,70 @@ def _execute_action_wrapper(action, state=None):
         return _screenshot_chain_step(action)
     return jsonify({"error": f"Unknown action type: {typ}"}), 400
 
+
+def _describe_action(a, typ):
+    if typ == "click":
+        return {"action": "click", "x": a.get("x"), "y": a.get("y"),
+                "button": a.get("button", "left")}
+    if typ == "move":
+        return {"action": "move", "x": a.get("x"), "y": a.get("y")}
+    if typ == "type":
+        return {"action": "type", "text_length": len(str(a.get("text", "") or "")),
+                "text_preview": str(a.get("text", "") or "")[:40]}
+    if typ == "hotkey":
+        return {"action": "hotkey", "keys": a.get("keys", [])}
+    if typ == "scroll":
+        return {"action": "scroll", "clicks": a.get("clicks", -3)}
+    if typ == "focus":
+        return {"action": "focus", "target": a.get("target") or a.get("title")
+                or a.get("pid") or a.get("name")}
+    if typ == "screenshot":
+        return {"action": "screenshot"}
+    return {"action": typ}
+
+
+def _dry_run_chain(actions):
+    """Validate a chain's steps without executing: run the same preflight and
+    foreground guards plus the trivial-keystroke block, and report per-step
+    would-do / would-block with a reason."""
+    results = []
+    for i, a in enumerate(actions):
+        if not isinstance(a, dict):
+            results.append({"step": i + 1, "ok": False,
+                            "error": "each step must be an object", "code": "BAD_STEP"})
+            continue
+        typ = str(a.get("type", "") or "").lower()
+        plan = {"step": i + 1, "type": typ, "params": a}
+        _ok, _err = _preflight_guard(a)
+        if not _ok:
+            plan["blocked"] = True
+            plan["guard"] = "preflight"
+            plan["reason"] = (_err[0].get_json().get("reason", "preflight_blocked")
+                              if isinstance(_err, tuple) else "preflight_blocked")
+        else:
+            _ok, _err = _foreground_guard(a)
+            if not _ok:
+                plan["blocked"] = True
+                plan["guard"] = "foreground"
+                plan["reason"] = (_err[0].get_json().get("reason", "foreground_blocked")
+                                  if isinstance(_err, tuple) else "foreground_blocked")
+            elif typ == "type" and len(str(a.get("text", "") or "")) <= 5:
+                plan["blocked"] = True
+                plan["guard"] = "trivial_keystroke"
+                plan["reason"] = "trivial_keystroke_blocked"
+            elif typ not in ("click", "move", "type", "hotkey", "scroll", "focus", "screenshot"):
+                plan["blocked"] = True
+                plan["guard"] = "unknown"
+                plan["reason"] = f"unknown_action_type:{typ}"
+            else:
+                plan["blocked"] = False
+                plan["would_do"] = _describe_action(a, typ)
+        results.append(plan)
+    blocked = sum(1 for r in results if r.get("blocked"))
+    return {"status": "ok", "dry_run": True, "count": len(results),
+            "blocked": blocked, "executable": sum(1 for r in results if r.get("would_do")),
+            "results": results}
+
 def _type_unicode(text, interval=0.0):
     """Type arbitrary Unicode text via SendInput KEYEVENTF_UNICODE.
 
@@ -1432,6 +1496,8 @@ def register_routes(app, state, require_auth):
         halt_on_error = bool(d.get("halt_on_error", False))
         if not isinstance(actions, list):
             return jsonify({"error": "actions must be a list", "code": "BAD_ACTIONS"}), 400
+        if d.get("dry_run"):
+            return jsonify(_dry_run_chain(actions))
         results = []
         failed = 0
         for a in actions:
