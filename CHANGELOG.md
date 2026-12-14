@@ -4,6 +4,26 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.12] - 2026-12-14
+
+### Fixed
+
+- `/window/focus` no longer reports `{"status": "ok", "foreground_matches": false}`.
+  It now verifies with `GetForegroundWindow` and retries stronger activation
+  (restore-if-minimized → `SetForegroundWindow` + `BringWindowToTop` →
+  `AttachThreadInput` to defeat the foreground lock) before returning `status: ok`.
+  When the target is still not foreground it returns `status: focus_failed` with
+  `foreground_matches: false` and the actual foreground window's title/PID, so a
+  caller can react instead of silently typing into the wrong app.
+
+### Added
+
+- Optional `require_foreground_title` (substring, case-insensitive) and
+  `require_foreground_pid` guards on `POST /key/type` and `POST /key/press`.
+  When either is supplied and the foreground window doesn't match, no keystrokes
+  are sent and the endpoint returns 409 (or 400 for a non-integer pid) naming the
+  actual foreground window. Omitted → behavior unchanged.
+
 ## [8.52.3] - 2026-08-07
 
 ### Changed

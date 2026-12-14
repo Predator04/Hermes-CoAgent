@@ -242,6 +242,136 @@ def _preflight_guard(body):
 
     return True, None
 
+
+def _activate_window_foreground(hwnd):
+    """Bring a window to the foreground, retrying with progressively stronger
+    activation. Returns True only if the window is confirmed foreground at the
+    end.
+
+    Sequence: restore-if-minimized → ShowWindow(SW_SHOW) → SetForegroundWindow +
+    BringWindowToTop (with brief waits) → AttachThreadInput (to defeat Windows'
+    foreground-lock, which silently ignores SetForegroundWindow when another
+    thread owns the foreground) → final GetForegroundWindow check.
+    """
+    if not hasattr(ctypes, "windll"):
+        return False
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    SW_RESTORE = 9
+    SW_SHOW = 5
+
+    try:
+        # A minimized window cannot take foreground — restore it first.
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            time.sleep(0.1)
+        user32.ShowWindow(hwnd, SW_SHOW)
+
+        for _ in range(4):
+            user32.SetForegroundWindow(hwnd)
+            user32.BringWindowToTop(hwnd)
+            time.sleep(0.08)
+            if user32.GetForegroundWindow() == hwnd:
+                return True
+
+            # Foreground lock: attach the calling thread to both the current
+            # foreground thread and the target thread so SetForegroundWindow is
+            # permitted to transfer focus, then retry.
+            fg = user32.GetForegroundWindow()
+            if not fg:
+                time.sleep(0.05)
+                continue
+            cur_tid = kernel32.GetCurrentThreadId()
+            fg_tid = user32.GetWindowThreadProcessId(fg, None)
+            target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+            attached = []
+            for other in (fg_tid, target_tid):
+                if other and other != cur_tid:
+                    try:
+                        user32.AttachThreadInput(cur_tid, other, True)
+                        attached.append(other)
+                    except Exception:
+                        pass
+            try:
+                user32.BringWindowToTop(hwnd)
+                user32.SetForegroundWindow(hwnd)
+            finally:
+                for other in attached:
+                    try:
+                        user32.AttachThreadInput(cur_tid, other, False)
+                    except Exception:
+                        pass
+            time.sleep(0.08)
+            if user32.GetForegroundWindow() == hwnd:
+                return True
+
+        return user32.GetForegroundWindow() == hwnd
+    except Exception as e:
+        _log(f"Foreground activation failed: {type(e).__name__}: {e}")
+        return False
+
+
+def _foreground_guard(body):
+    """Optional guard: verify the foreground window before keyboard injection.
+
+    Active only when `require_foreground_title` and/or `require_foreground_pid`
+    is present on the request body (both may be given; both must match). On
+    mismatch returns (False, 409 response) and no keystrokes are sent. When
+    neither field is present this is a no-op, preserving existing behavior.
+    """
+    if not isinstance(body, dict):
+        return True, None
+    want_title = body.get("require_foreground_title")
+    want_pid = body.get("require_foreground_pid")
+    if want_title is None and want_pid is None:
+        return True, None
+
+    fg = _fg_window_info()
+    if fg is None:
+        return False, (jsonify({
+            "error": "key guard: cannot resolve foreground window",
+            "reason": "fg_window_unavailable",
+            "required": {"title": want_title, "pid": want_pid},
+            "keys_sent": 0,
+        }), 409)
+
+    if want_title is not None and str(want_title).lower() not in fg["title"].lower():
+        return False, (jsonify({
+            "error": "key guard: foreground title does not match require_foreground_title",
+            "reason": "foreground_title_mismatch",
+            "required_title": str(want_title),
+            "foreground": {
+                "hwnd": fg["hwnd"], "pid": fg["pid"],
+                "title": fg["title"][:200], "process": fg["proc"],
+            },
+            "keys_sent": 0,
+        }), 409)
+
+    if want_pid is not None:
+        try:
+            want_pid_int = int(want_pid)
+        except (TypeError, ValueError):
+            return False, (jsonify({
+                "error": "key guard: require_foreground_pid must be an integer",
+                "reason": "invalid_require_foreground_pid",
+                "required_pid": want_pid,
+                "keys_sent": 0,
+            }), 400)
+        if want_pid_int != fg["pid"]:
+            return False, (jsonify({
+                "error": "key guard: foreground PID does not match require_foreground_pid",
+                "reason": "foreground_pid_mismatch",
+                "required_pid": want_pid_int,
+                "foreground": {
+                    "hwnd": fg["hwnd"], "pid": fg["pid"],
+                    "title": fg["title"][:200], "process": fg["proc"],
+                },
+                "keys_sent": 0,
+            }), 409)
+
+    return True, None
+
+
 def _mouse_click_with_retry(x, y, button="left", background=True, state=None):
     offsets = [(0, 0), (10, 10), (-10, -10), (20, 20), (-20, -20), (0, 15), (0, -15)]
     attempts = []
@@ -700,29 +830,43 @@ def register_routes(app, state, require_auth):
                         _log(f"Hidden overlay: '{otitle[:60]}' HWND={ohwnd}")
                         break
 
-            time.sleep(0.1)
-            SW_RESTORE = 9
-            SW_SHOW = 5
-            ctypes.windll.user32.ShowWindow(hwnd, SW_RESTORE)
-            time.sleep(0.05)
-            ctypes.windll.user32.ShowWindow(hwnd, SW_SHOW)
-            time.sleep(0.05)
-            ctypes.windll.user32.SetForegroundWindow(hwnd)
-            time.sleep(0.1)
-            ctypes.windll.user32.BringWindowToTop(hwnd)
-            time.sleep(0.05)
+            # Restore-if-minimized, ShowWindow, SetForegroundWindow, BringWindowToTop,
+            # and (on failure) AttachThreadInput to defeat the foreground lock.
+            activation_ok = _activate_window_foreground(hwnd)
 
             fg_hwnd = ctypes.windll.user32.GetForegroundWindow()
-            success = (fg_hwnd == hwnd)
-            _log(f"Window focus: '{title}' PID={pid} HWND={hwnd} success={success}")
+            fg_info = _fg_window_info()
+            confirmed = bool(activation_ok and fg_hwnd == hwnd)
+
+            if confirmed:
+                _log(f"Window focus: '{title}' PID={pid} HWND={hwnd} success=True")
+                return jsonify({
+                    "status": "ok",
+                    "action": "window_focus",
+                    "hwnd": hwnd,
+                    "pid": pid,
+                    "title": title[:200],
+                    "foreground_matches": True,
+                    "total_matches": len(matches)
+                })
+
+            # Honest failure: report the actual foreground window so the caller
+            # can react instead of silently typing into the wrong application.
+            _log(f"Window focus FAILED: '{title}' PID={pid} HWND={hwnd} "
+                 f"actual_fg_hwnd={fg_hwnd} fg={fg_info}")
             return jsonify({
-                "status": "ok",
+                "status": "focus_failed",
                 "action": "window_focus",
                 "hwnd": hwnd,
                 "pid": pid,
                 "title": title[:200],
-                "foreground_matches": success,
-                "total_matches": len(matches)
+                "foreground_matches": False,
+                "total_matches": len(matches),
+                "foreground": {
+                    "hwnd": fg_info["hwnd"] if fg_info else None,
+                    "pid": fg_info["pid"] if fg_info else None,
+                    "title": (fg_info["title"][:200] if fg_info else ""),
+                }
             })
         except Exception as e:
             return jsonify({"error": str(e)}), 500
@@ -881,6 +1025,9 @@ def register_routes(app, state, require_auth):
         _ok, _err = _preflight_guard(d)
         if not _ok:
             return _err
+        _ok, _err = _foreground_guard(d)
+        if not _ok:
+            return _err
         text = d.get("text", "")
         mode = str(d.get("mode", "unicode")).lower()
         if len(text) <= 5:
@@ -932,6 +1079,9 @@ def register_routes(app, state, require_auth):
     def route_key_press():
         d = _json_body()
         _ok, _err = _preflight_guard(d)
+        if not _ok:
+            return _err
+        _ok, _err = _foreground_guard(d)
         if not _ok:
             return _err
         return _key_action("hotkey", d.get("keys", []), state)

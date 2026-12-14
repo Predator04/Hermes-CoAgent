@@ -98,8 +98,9 @@ The `.token` file is gitignored. Do not expose port 9123 to untrusted networks w
 | `POST` | `/mouse/click` | Click at coordinates |
 | `POST` | `/mouse/scroll` | Scroll at position |
 | `POST` | `/mouse/drag` | Click and drag |
-| `POST` | `/key/type` | Type text |
-| `POST` | `/key/hotkey` | Send key combination |
+| `POST` | `/key/type` | Type text (optional `require_foreground_title` / `require_foreground_pid` guard: 409 + no keystrokes on mismatch) |
+| `POST` | `/key/press` | Send key combination (same optional foreground guards) |
+| `POST` | `/window/focus` | Focus/activate a window by pid/title/name; returns `status: ok` only when foreground is confirmed, else `focus_failed` + actual foreground window |
 | `GET` | `/uia/tree` | UIA accessibility tree |
 | `POST` | `/uia/find` | Find UI element |
 | `POST` | `/uia/click` | Click UI element |
