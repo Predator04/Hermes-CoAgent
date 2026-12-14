@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.24] - 2026-12-14
+
+### Added
+
+- `GET /echo` (and POST): diagnostic endpoint returning the request id, the
+  server's view of the request headers (Authorization/cookie/token headers
+  redacted), server time (UTC + epoch), uptime, and server-side latency — for
+  tunnel/debug triage and log correlation. Also added an early
+  `_assign_request_id` before-request hook so routes can read `g.request_id`.
+
 ## [8.56.23] - 2026-12-14
 
 ### Added

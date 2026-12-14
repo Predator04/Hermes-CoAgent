@@ -1,8 +1,10 @@
 """System help & documentation routes."""
 
 import json
+import time
+from datetime import datetime, timezone
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, jsonify, request, g
 
 from shared import VERSION
 
@@ -27,6 +29,7 @@ def route_help():
             "idempotency": "POST /mouse/click, /key/type, /key/press, /chain and /process/start accept idempotency_key (body) or Idempotency-Key (header). Repeating the same key within 120s returns the stored result with replayed:true instead of re-executing.",
             "capabilities": "GET /capabilities returns a compact machine-readable endpoint + feature summary (auth required).",
             "rate_limit": "Non-exempt responses carry X-RateLimit-Limit / X-RateLimit-Remaining / X-RateLimit-Reset headers so clients can back off politely.",
+            "echo": "GET /echo returns request id, server-side headers (auth redacted), server time, and latency for tunnel/debug triage.",
         },
         "auth": {
             "method": "Bearer token",
@@ -297,6 +300,43 @@ def route_help():
         return Response("\n".join(lines), mimetype="text/plain; charset=utf-8")
 
     return jsonify(help_data)
+
+
+_ECHO_START = time.time()
+
+
+@help_bp.route("/echo", methods=["GET", "POST"])
+def route_echo():
+    """Echo request metadata for tunnel/debug triage (auth required).
+
+    Returns the request id, the server's view of the request headers (auth
+    redacted), server time, and server-side processing latency so an agent can
+    correlate logs and measure round-trip vs server-side cost.
+    """
+    t0 = time.time()
+    headers = {}
+    for k, v in request.headers.items():
+        kl = k.lower()
+        if kl in ("authorization", "x-hermes-token", "x-api-key", "cookie"):
+            headers[k] = "Bearer [REDACTED]" if kl == "authorization" and v.startswith("Bearer ") else "[REDACTED]"
+        else:
+            headers[k] = v
+    return jsonify({
+        "ok": True,
+        "agent": "Hermes CoAgent",
+        "version": VERSION,
+        "request_id": getattr(g, "request_id", None),
+        "echo_request_id": request.headers.get("X-Request-Id"),
+        "method": request.method,
+        "path": request.path,
+        "remote_addr": request.remote_addr,
+        "server_time_utc": datetime.now(timezone.utc).isoformat(),
+        "server_time_epoch": round(time.time(), 3),
+        "uptime_seconds": int(time.time() - _ECHO_START),
+        "latency_ms": round((time.time() - t0) * 1000, 3),
+        "headers": headers,
+        "query": dict(request.args),
+    })
 
 
 def register_routes(app, state, require_auth):

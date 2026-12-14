@@ -336,6 +336,11 @@ def _check_rate_limit():
 
 
 @app.before_request
+def _assign_request_id():
+    g.request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
+
+
+@app.before_request
 def _rate_limit():
     if request.path in AUTH_EXEMPT_PATHS:
         return None
