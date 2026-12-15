@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.63] - 2026-12-14
+
+### Fixed
+
+- Cursor skin stays on for the WHOLE drive: overlay thread re-hides the real cursor
+  (via `GetCursorInfo` flags) whenever `SetCursorPos` (mouse/glide/input) re-shows it.
+- Presence guard: the bridge `_call` and the app `coagent_call` now send the `X-Agent`
+  header so the presence holder's own input is no longer rejected as 409 AGENT_BUSY.
+  Added `echo` → rainbow to `AGENT_COLORS`.
+
 ## [8.56.62] - 2026-12-14
 
 ### Added

@@ -17,6 +17,7 @@ presence_bp = Blueprint("presence", __name__)
 # Distinct glow color per agent (Muse keeps rainbow).
 AGENT_COLORS = {
     "muse": "rainbow",
+    "echo": "rainbow",
     "hermes": "green",
     "claude": "blue",
     "human": "amber",

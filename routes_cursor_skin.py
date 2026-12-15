@@ -294,6 +294,14 @@ def _run_overlay():
             ("pt", POINT),
         ]
 
+    class CURSORINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("hCursor", HCURSOR),
+            ("ptScreenPos", POINT),
+        ]
+
     WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HWND, wintypes.UINT, WPARAM, LPARAM)
 
     # Bind full signatures on EVERY Win32 call -- missing argtypes truncates
@@ -329,6 +337,10 @@ def _run_overlay():
     user32.TranslateMessage.restype = wintypes.BOOL
     user32.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
     user32.DispatchMessageW.restype = LRESULT
+    user32.GetCursorInfo.argtypes = [ctypes.POINTER(CURSORINFO)]
+    user32.GetCursorInfo.restype = wintypes.BOOL
+    user32.ShowCursor.argtypes = [wintypes.BOOL]
+    user32.ShowCursor.restype = ctypes.c_int
     user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
     user32.GetCursorPos.restype = wintypes.BOOL
     kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
@@ -429,6 +441,14 @@ def _run_overlay():
 
             if enabled:
                 user32.GetCursorPos(ctypes.byref(pt))
+                # Windows re-shows the real cursor on SetCursorPos (used by
+                # /mouse/glide and any input) — re-hide it so the skin stays on
+                # for the WHOLE drive. Fires only when it's actually showing, so
+                # the counter never drifts.
+                ci = CURSORINFO()
+                ci.cbSize = ctypes.sizeof(CURSORINFO)
+                if user32.GetCursorInfo(ctypes.byref(ci)) and (ci.flags & 0x1):
+                    user32.ShowCursor(False)
                 now = time.monotonic() - start_t
                 rgb = _color_rgb(color, now)
                 # Repaint the sprite when the resolved RGB changes (color flip
