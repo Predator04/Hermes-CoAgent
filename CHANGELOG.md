@@ -4,6 +4,21 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.34] - 2026-12-14
+
+### Added
+
+- `/ocr/read` accepts `region: {x, y, width, height}`: crops the capture
+  before OCR and offsets all returned word/line coordinates back to full-screen
+  space, so `tie_to_uia` stays correct and payload/latency drops on large
+  desktops.
+- `/diff/compare` now also returns `tiles` — per-changed-region base64-PNG
+  crops of the current frame (matching the `regions` bounding boxes), in
+  addition to the existing diff image and region list.
+- `/chain` returns a 400 `MISSING_ACTIONS` (with a "did you mean 'steps'?"
+  hint) when the `actions` key is absent, instead of silently running zero
+  steps.
+
 ## [8.56.33] - 2026-12-14
 
 ### Added

@@ -192,6 +192,17 @@ def register_routes(app, state, require_auth):
             percent_changed = round((changed_pixels / total_pixels) * 100, 4) if total_pixels else 0
             regions = _find_regions(mask)
 
+            import base64 as _b64
+            import io as _io
+            tiles = []
+            for r in regions:
+                box = (r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])
+                tile = current_image.crop(box)
+                buf = _io.BytesIO()
+                tile.save(buf, format="PNG")
+                tiles.append({"x": r["x"], "y": r["y"], "width": r["w"], "height": r["h"],
+                              "data": _b64.b64encode(buf.getvalue()).decode()})
+
             diff_id = _new_id()
             DIFFS_DIR.mkdir(parents=True, exist_ok=True)
             diff_path = DIFFS_DIR / f"diff_{diff_id}.png"
@@ -213,6 +224,7 @@ def register_routes(app, state, require_auth):
             "percent_changed": percent_changed,
             "diff_image_path": str(diff_path),
             "regions": regions,
+            "tiles": tiles,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
         }
         with _LOCK:

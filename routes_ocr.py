@@ -742,7 +742,7 @@ def _lines_from_y_overlap(words):
     return lines_out
 
 
-def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract"):
+def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract", region=None):
     """Structured full-screen OCR: every word with its bounding box, plus
     line-level aggregation (words grouped by tesseract line_num, or by vertical
     y-overlap when line_mode="y_overlap").
@@ -753,11 +753,23 @@ def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False, line_m
     or adds an "error" key on failure. When tie_to_uia=True, each word also
     carries a "uia" field = the smallest UIA element whose rect contains the
     word center (name/control_type/automation_id/class_name/bounds), or null.
+    region={x,y,width,height} crops the capture first and offsets all returned
+    coordinates back to full-screen space (so tie_to_uia stays correct).
     """
     if pil_img is None:
         pil_img = _screen_img(force=fresh)
     if pil_img is None:
         return {"words": [], "lines": [], "text": ""}
+    ox, oy = 0, 0
+    if region:
+        try:
+            rx = int(region.get("x", 0)); ry = int(region.get("y", 0))
+            rw = int(region.get("width", 0)); rh = int(region.get("height", 0))
+            if rw > 0 and rh > 0:
+                pil_img = pil_img.crop((rx, ry, rx + rw, ry + rh))
+                ox, oy = rx, ry
+        except (TypeError, ValueError):
+            return {"words": [], "lines": [], "text": "", "error": "invalid region"}
     try:
         import pytesseract
         ocr_kwargs = {"output_type": pytesseract.Output.DICT}
@@ -793,8 +805,8 @@ def ocr_read_text(pil_img=None, fresh=False, lang=None, tie_to_uia=False, line_m
         word = {
             "text": txt,
             "confidence": conf,
-            "center": {"x": x + w // 2, "y": y + h // 2},
-            "bounds": {"x": x, "y": y, "width": w, "height": h},
+            "center": {"x": x + w // 2 + ox, "y": y + h // 2 + oy},
+            "bounds": {"x": x + ox, "y": y + oy, "width": w, "height": h},
             "line": line_no,
             "block": block_no,
         }
@@ -1337,16 +1349,19 @@ def register_routes(app, state, require_auth):
         fresh = bool(d.get("fresh", False))
         lang = d.get("lang") or None
         tie_to_uia = bool(d.get("tie_to_uia", False))
+        region = d.get("region") if isinstance(d.get("region"), dict) else None
         line_mode = str(d.get("line_mode") or "tesseract").strip().lower()
         if line_mode not in ("tesseract", "y_overlap"):
             line_mode = "tesseract"
-        result = ocr_read_text(fresh=fresh, lang=lang, tie_to_uia=tie_to_uia, line_mode=line_mode)
+        result = ocr_read_text(fresh=fresh, lang=lang, tie_to_uia=tie_to_uia,
+                               line_mode=line_mode, region=region)
         result["ok"] = "error" not in result
         result["word_count"] = len(result.get("words", []))
         result["line_count"] = len(result.get("lines", []))
         result["lang"] = lang
         result["tie_to_uia"] = tie_to_uia
         result["line_mode"] = line_mode
+        result["region"] = region
         return jsonify(result)
 
     @app.route("/visual/find", methods=["POST"])

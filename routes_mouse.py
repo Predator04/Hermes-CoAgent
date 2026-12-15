@@ -1492,6 +1492,10 @@ def register_routes(app, state, require_auth):
         hit = _idempotency_hit(d)
         if hit:
             return jsonify(hit[0]), hit[1]
+        if not isinstance(d, dict) or "actions" not in d:
+            hint = " (did you mean 'steps'?)" if isinstance(d, dict) and "steps" in d else ""
+            return jsonify({"error": "missing 'actions' (list of step objects)" + hint,
+                            "code": "MISSING_ACTIONS", "http": 400}), 400
         actions = d.get("actions", [])
         halt_on_error = bool(d.get("halt_on_error", False))
         if not isinstance(actions, list):

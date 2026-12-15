@@ -98,10 +98,34 @@ def test_lines_from_y_overlap():
     assert lines[1]["text"] == "second line"
 
 
+def test_ocr_read_region_offset(monkeypatch):
+    from PIL import Image
+    fake = types.ModuleType("pytesseract")
+
+    class _Output:
+        DICT = "dict"
+
+    fake.Output = _Output
+    fake.image_to_data = lambda img, **kw: {
+        "text": ["hello"], "left": [10], "top": [10], "width": [50], "height": [20],
+        "conf": ["90"], "line_num": [1], "block_num": [1],
+    }
+    monkeypatch.setitem(sys.modules, "pytesseract", fake)
+    img = Image.new("RGB", (500, 500), "white")
+    result = routes_ocr.ocr_read_text(pil_img=img,
+                                      region={"x": 100, "y": 50, "width": 200, "height": 100})
+    w = result["words"][0]
+    # word at (10,10) in cropped space -> (110,60) in full-screen space
+    assert w["bounds"]["x"] == 110
+    assert w["bounds"]["y"] == 60
+    assert w["center"]["x"] == 135
+    assert w["center"]["y"] == 70
+
+
 def test_ocr_read_route(monkeypatch):
     from types import SimpleNamespace
     monkeypatch.setattr(routes_ocr, "ocr_read_text",
-                        lambda fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract":
+                        lambda fresh=False, lang=None, tie_to_uia=False, line_mode="tesseract", region=None:
                         {"words": [], "lines": [], "text": ""})
     app = Flask(__name__)
     routes_ocr.register_routes(app, SimpleNamespace(), require_auth=lambda f: f)
