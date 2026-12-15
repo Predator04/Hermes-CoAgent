@@ -494,13 +494,17 @@ def _is_force(req):
 @app.before_request
 def _presence_guard():
     """Track X-Agent identity and enforce input turn-taking."""
-    agent = (request.headers.get("X-Agent") or "unknown").lower()
+    raw_agent = request.headers.get("X-Agent")
+    agent = (raw_agent or "unknown").lower()
     g.agent = agent
     if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.path.startswith(_ACTIVITY_PATH_PREFIXES):
         try:
             from routes_presence import get_active_claim, note_activity, agent_color
             claim = get_active_claim()
-            if claim and claim["agent"] != agent and agent != "human" and not _is_force(request):
+            # Only enforce turn-taking when the caller DECLARED an agent. A
+            # missing X-Agent (legacy helpers, generic scripts) is not a
+            # turn-taking participant — never lock it out.
+            if raw_agent and claim and claim["agent"] != agent and agent != "human" and not _is_force(request):
                 eta = max(0, int(claim["ttl"] - (time.time() - claim["last_activity"])))
                 resp = jsonify({"ok": False, "error": "input locked by %s" % claim["agent"],
                                 "code": "AGENT_BUSY", "holder": claim["agent"],

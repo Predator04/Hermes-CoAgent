@@ -4,6 +4,14 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.64] - 2026-12-14
+
+### Fixed
+
+- Presence guard: input with NO `X-Agent` header is now allowed (never locked as
+  "unknown"). Turn-taking only applies to callers that declare an agent, so legacy
+  helpers/scripts that don't send the header can drive again.
+
 ## [8.56.63] - 2026-12-14
 
 ### Fixed
