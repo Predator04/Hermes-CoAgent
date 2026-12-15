@@ -159,6 +159,7 @@ def register_routes(app, state, require_auth):
             "file_watch",
             "screen_monitors",
             "health_score",
+            "glow_overlay",
             "capabilities_compact",
             "chain_actions",
             "screen_params",

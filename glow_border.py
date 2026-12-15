@@ -47,6 +47,13 @@ _THREAD = None
 _TOKEN = 0
 _WNDPROC_REF = None
 
+# Activity-based auto-trigger (Claude Cowork style): the glow shows while an
+# agent is actively driving mutating control calls, and the watchdog hides it
+# after ACTIVITY_IDLE_TIMEOUT seconds of no activity.
+_LAST_ACTIVITY = [0.0]
+_ACTIVITY_WATCHDOG = None
+ACTIVITY_IDLE_TIMEOUT = 10.0
+
 
 def _hsv_to_rgb(h):
     """h in [0, 360)."""
@@ -482,7 +489,7 @@ def _stop_glow():
 
 
 def _load_config():
-    cfg = {"color": "rainbow", "speed": "slow", "auto": True}
+    cfg = {"color": "rainbow", "speed": "slow", "auto": True, "idle_timeout": ACTIVITY_IDLE_TIMEOUT}
     try:
         import json as _json
         if GLOW_CONFIG_FILE and os.path.exists(GLOW_CONFIG_FILE):
@@ -526,6 +533,45 @@ def auto_start():
 def auto_done():
     """Stop the glow when a task completes."""
     return _stop_glow()
+
+
+def note_activity():
+    """Stamp agent activity and keep the glow visible (Claude Cowork style).
+
+    Starts the glow if not already active (respecting the auto config flag) and
+    records the last-activity time so the watchdog holds it open while actions
+    keep arriving. No-op when auto is disabled.
+    """
+    cfg = _load_config()
+    if not cfg.get("auto", True):
+        return
+    with _LOCK:
+        _LAST_ACTIVITY[0] = time.time()
+    auto_start()
+    _ensure_activity_watchdog()
+
+
+def _ensure_activity_watchdog():
+    global _ACTIVITY_WATCHDOG
+    with _LOCK:
+        if _ACTIVITY_WATCHDOG is not None and _ACTIVITY_WATCHDOG.is_alive():
+            return
+
+    def _watch():
+        while True:
+            time.sleep(2.0)
+            timeout = float(_load_config().get("idle_timeout", ACTIVITY_IDLE_TIMEOUT) or ACTIVITY_IDLE_TIMEOUT)
+            with _LOCK:
+                active = _STATE.get("active", False)
+                idle = time.time() - _LAST_ACTIVITY[0]
+            if not active:
+                break
+            if idle >= timeout:
+                _stop_glow()
+                break
+
+    _ACTIVITY_WATCHDOG = threading.Thread(target=_watch, name="glow-activity-watchdog", daemon=True)
+    _ACTIVITY_WATCHDOG.start()
 
 
 @glow_bp.route("/glow/start", methods=["POST"])

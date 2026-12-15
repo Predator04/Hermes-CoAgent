@@ -63,7 +63,8 @@ def test_capabilities_endpoint():
                 "standard_error_envelope", "state_diffing_etag",
                 "rate_limit_headers", "wait_for_condition", "structured_ocr",
                 "audit_log", "file_watch", "health_score", "session_snapshot_restore",
-                "clipboard_redaction", "macro_replay_verify", "screen_monitors"):
+                "clipboard_redaction", "macro_replay_verify", "screen_monitors",
+                "glow_overlay"):
         assert cap in d["capabilities"]
     assert isinstance(d["groups"], list)
 

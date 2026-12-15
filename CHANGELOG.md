@@ -4,6 +4,18 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.42] - 2026-12-14
+
+### Added
+
+- Activity-based glow overlay (Claude Cowork style): mutating control calls
+  (POST/PUT/DELETE/PATCH on non-excluded paths) now auto-show the full-screen
+  rainbow border via a centralized `after_request` hook that calls
+  `glow_border.note_activity()`. A watchdog thread hides the border after
+  `idle_timeout` (default 10s, configurable) of no activity. The glow stays
+  multi-monitor and click-through; `auto:false` in `glow_config.json` disables
+  the auto-trigger entirely. Added `glow_overlay` to the `/capabilities` flags.
+
 ## [8.56.41] - 2026-12-14
 
 ### Changed

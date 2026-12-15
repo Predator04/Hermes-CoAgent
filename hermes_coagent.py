@@ -473,6 +473,24 @@ def _attach_rate_limit_headers(resp):
 
 
 @app.after_request
+def _note_agent_activity(resp):
+    """Auto-show the glow overlay on mutating agent actions (Claude Cowork style).
+
+    Any POST/PUT/DELETE/PATCH to a control endpoint stamps activity and keeps the
+    glow visible; glow_border's watchdog hides it after idle_timeout of no action.
+    Excludes /glow/* itself and non-action mutating endpoints (healer/audit/metrics).
+    """
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        if not request.path.startswith(("/glow", "/healer", "/audit", "/metrics", "/health")):
+            try:
+                from glow_border import note_activity
+                note_activity()
+            except Exception:
+                pass
+    return resp
+
+
+@app.after_request
 def _record_action_audit(resp):
     """Record mutating requests to the action audit log (routes_audit)."""
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
