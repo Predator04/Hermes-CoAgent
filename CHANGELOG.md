@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.53] - 2026-12-14
+
+### Fixed
+
+- Native crash (the recurring `pythonw.exe` → `tcl86t.dll` 0x80000003 that was
+  taking the server down every ~10 min): the glow "Controlled by" banner ran
+  `tk.Tk()` + `mainloop()` in a non-main daemon thread — tkinter is not
+  thread-safe, so tcl86t.dll hit a breakpoint and killed the whole process on
+  every glow start. Disabled the tkinter banner (the ctypes glow border is the
+  on-screen indicator; Stop stays available via `POST /glow/stop`).
+
 ## [8.56.52] - 2026-12-14
 
 ### Added

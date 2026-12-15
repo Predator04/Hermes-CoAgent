@@ -470,7 +470,11 @@ def _start_glow(config):
         with _LOCK:
             _THREAD = thread
         thread.start()
-        _run_banner(stop_event)  # one "Controlled by Hermes CoAgent" + Stop banner per monitor
+        # NOTE: the tkinter "Controlled by" banner (_run_banner) is DISABLED.
+        # tk.Tk()+mainloop() ran in a non-main daemon thread (tkinter is not
+        # thread-safe) and crashed tcl86t.dll with a 0x80000003 breakpoint,
+        # killing the whole server on every glow start. The ctypes glow border
+        # below is the on-screen indicator; Stop is available via POST /glow/stop.
         ready_event.wait(timeout=1.0)
         with _LOCK:
             return dict(_STATE)
