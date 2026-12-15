@@ -4,6 +4,25 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.56] - 2026-12-14
+
+### Added
+
+- Ghost cursor co-pilot, pieces 1-2 (built by Claude per `docs/ghost-cursor-spec.md`):
+  - `routes_ghost.py` — a transparent click-through overlay window rendering a
+    per-agent-colored cursor marker (dot + crosshair + agent label), multi-monitor
+    aware, reusing the glow overlay pattern (no tkinter).
+  - `POST /ghost/move {x,y,monitor?}`, `POST /ghost/intent {x,y,action,label}`,
+    `POST /ghost/clear`, `GET /ghost/state`; SSE `ghost_move`/`ghost_intent`/
+    `ghost_show`/`ghost_hide`. Added `ghost_cursor` capability flag.
+
+### Fixed
+
+- Systemic ctypes audit: bound `.argtypes`/`.restype` on 28 more callback/handle
+  call sites across 21 files (EnumWindows/EnumDisplayMonitors/SetWinEventHook/
+  SetWindowsHookEx/etc.) — the same truncated-64-bit-pointer crash class as the
+  glow fix, now eliminated repo-wide.
+
 ## [8.56.55] - 2026-12-14
 
 ### Added
