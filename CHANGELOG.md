@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.52] - 2026-12-14
+
+### Added
+
+- `/kb` guide extended with the new endpoints (run_command, claim_input,
+  who_is_active, subscribe_events) plus pitfalls for SSE streaming and the 409
+  AGENT_BUSY turn-taking signal.
+- `docs/narrator-spec.md` — the live-narrator build spec for Claude (5 pieces,
+  API shapes, integration rules, acceptance criteria).
+
 ## [8.56.51] - 2026-12-14
 
 ### Fixed
