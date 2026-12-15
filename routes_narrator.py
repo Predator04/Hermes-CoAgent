@@ -140,8 +140,9 @@ def _screen_size():
 
 
 def _render_bubble(agent, what, why):
-    """Render the bubble image + its (width, height). Soft rounded rectangle
-    tinted per-agent, with the `what` line in bold and `why` beneath it."""
+    """Render the bubble image + its (width, height). Pill-shaped per-agent
+    tinted bubble with a filled tag badge and a soft outer halo. The returned
+    RGBA image is fed to `_premultiplied_bgra` → `UpdateLayeredWindow`."""
     from PIL import Image, ImageDraw, ImageFont
 
     tint = _agent_tint(agent)
@@ -159,11 +160,23 @@ def _render_bubble(agent, what, why):
     f_what = _font(18, bold=True)
     f_why = _font(14)
 
-    pad = 16
+    pad_x = 24
+    pad_y = 20
+    gap_tag_what = 10
+    gap_what_why = 6
+    what_line_gap = 4
+    why_line_gap = 2
+
+    tag_pad_x = 10
+    tag_pad_y = 4
+
+    glow_pad = 10
+    border_w = 3
+
     max_w = 720
+    inner_max = max_w - 2 * (glow_pad + pad_x)
 
     def _wrap(text, font, max_px):
-        """Simple greedy wrap by words."""
         if not text:
             return []
         img = Image.new("RGBA", (10, 10))
@@ -182,46 +195,101 @@ def _render_bubble(agent, what, why):
             lines.append(cur)
         return lines
 
+    def _h(font, s):
+        bb = font.getbbox(s or "Mg")
+        return bb[3] - bb[1]
+
     tag = agent.upper()
-    what_lines = _wrap(what or "", f_what, max_w - pad * 2) or [""]
-    why_lines = _wrap(why or "", f_why, max_w - pad * 2)
+    what_lines = _wrap(what or "", f_what, inner_max) or [""]
+    why_lines = _wrap(why or "", f_why, inner_max)
 
     tmp = Image.new("RGBA", (10, 10))
     dm = ImageDraw.Draw(tmp)
-    tag_h = (f_tag.getbbox("Mg")[3] - f_tag.getbbox("Mg")[1]) + 6
-    what_h = sum((f_what.getbbox(l)[3] - f_what.getbbox(l)[1]) + 6 for l in what_lines)
-    why_h = sum((f_why.getbbox(l)[3] - f_why.getbbox(l)[1]) + 4 for l in why_lines)
 
-    text_widths = [dm.textlength(l, font=f_what) for l in what_lines]
-    text_widths += [dm.textlength(l, font=f_why) for l in why_lines]
-    text_widths.append(dm.textlength(tag, font=f_tag))
-    content_w = int(max(text_widths)) if text_widths else 100
+    tag_text_h = _h(f_tag, "Mg")
+    tag_w = int(dm.textlength(tag, font=f_tag)) + 2 * tag_pad_x
+    tag_h = tag_text_h + 2 * tag_pad_y
 
-    width = min(max_w, content_w + pad * 2)
-    height = pad + tag_h + what_h + (why_h + 4 if why_lines else 0) + pad
+    what_block_h = sum(_h(f_what, l) for l in what_lines) \
+        + what_line_gap * max(0, len(what_lines) - 1)
+    why_block_h = sum(_h(f_why, l) for l in why_lines) \
+        + why_line_gap * max(0, len(why_lines) - 1)
+
+    text_widths = [int(dm.textlength(l, font=f_what)) for l in what_lines]
+    text_widths += [int(dm.textlength(l, font=f_why)) for l in why_lines]
+    text_widths.append(tag_w)
+    content_w = max(text_widths) if text_widths else 100
+
+    inner_w = min(inner_max, content_w)
+    inner_h = tag_h + gap_tag_what + what_block_h \
+        + (gap_what_why + why_block_h if why_lines else 0)
+
+    width = inner_w + 2 * (glow_pad + pad_x)
+    height = inner_h + 2 * (glow_pad + pad_y)
+
+    # Pill radius: half the smaller dimension of the bubble (minus glow pad).
+    bubble_w = width - 2 * glow_pad
+    bubble_h = height - 2 * glow_pad
+    radius = min(bubble_w, bubble_h) // 2
 
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    radius = 14
+
+    # Soft outer halo: stacked filled rounded rects, outer→inner,
+    # rising alpha. They composite into a neon ring around the bubble.
+    for extra, a in ((8, 10), (6, 20), (4, 34), (2, 52)):
+        d.rounded_rectangle(
+            [glow_pad - extra, glow_pad - extra,
+             width - 1 - glow_pad + extra, height - 1 - glow_pad + extra],
+            radius=radius + extra,
+            fill=tint + (a,),
+        )
+
+    # Bubble fill: dark base blended with the tint at ~15% so each agent's
+    # bubble is subtly colored, not just its border.
+    base = (13, 20, 30)
+    mix = 0.15
+    fill_rgb = tuple(int(round(base[i] * (1 - mix) + tint[i] * mix)) for i in range(3))
     d.rounded_rectangle(
-        [0, 0, width - 1, height - 1],
+        [glow_pad, glow_pad, width - 1 - glow_pad, height - 1 - glow_pad],
         radius=radius,
-        fill=(13, 20, 30, 235),
+        fill=fill_rgb + (235,),
         outline=tint + (255,),
-        width=2,
+        width=border_w,
     )
 
-    y = pad
-    d.text((pad, y), tag, font=f_tag, fill=tint + (255,))
-    y += tag_h
-    for line in what_lines:
-        d.text((pad, y), line, font=f_what, fill=(230, 237, 243, 255))
-        y += (f_what.getbbox(line)[3] - f_what.getbbox(line)[1]) + 6
+    cx = glow_pad + pad_x
+    cy = glow_pad + pad_y
+
+    # Tag badge: filled pill in the tint color, contrasting text inside.
+    tag_x0, tag_y0 = cx, cy
+    tag_x1, tag_y1 = cx + tag_w, cy + tag_h
+    d.rounded_rectangle(
+        [tag_x0, tag_y0, tag_x1, tag_y1],
+        radius=tag_h // 2,
+        fill=tint + (255,),
+    )
+    lum = 0.299 * tint[0] + 0.587 * tint[1] + 0.114 * tint[2]
+    tag_fg = (10, 15, 25, 255) if lum > 160 else (245, 250, 255, 255)
+    bb = f_tag.getbbox(tag)
+    tag_vis_h = bb[3] - bb[1]
+    tx = tag_x0 + tag_pad_x - bb[0]
+    ty = tag_y0 + (tag_h - tag_vis_h) // 2 - bb[1]
+    d.text((tx, ty), tag, font=f_tag, fill=tag_fg)
+
+    y = cy + tag_h + gap_tag_what
+    for i, line in enumerate(what_lines):
+        d.text((cx, y), line, font=f_what, fill=(235, 240, 248, 255))
+        y += _h(f_what, line)
+        if i < len(what_lines) - 1:
+            y += what_line_gap
     if why_lines:
-        y += 4
-        for line in why_lines:
-            d.text((pad, y), line, font=f_why, fill=(160, 180, 200, 255))
-            y += (f_why.getbbox(line)[3] - f_why.getbbox(line)[1]) + 4
+        y += gap_what_why
+        for i, line in enumerate(why_lines):
+            d.text((cx, y), line, font=f_why, fill=(170, 190, 210, 255))
+            y += _h(f_why, line)
+            if i < len(why_lines) - 1:
+                y += why_line_gap
 
     return img, width, height
 

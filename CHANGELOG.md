@@ -4,6 +4,15 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.60] - 2026-12-14
+
+### Changed
+
+- Narrator bubble redesign (per the operator): pill-shaped (radius = half-height),
+  soft per-agent neon halo (4 stacked rings), 3px accent border, more padding
+  (~24px), agent tag as a filled tint pill-badge with luminance-matched text,
+  and the tint blended 15% into the bubble fill.
+
 ## [8.56.59] - 2026-12-14
 
 ### Changed
