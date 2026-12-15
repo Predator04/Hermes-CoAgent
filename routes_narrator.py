@@ -96,7 +96,11 @@ def _push(agent, what, why):
 # -----------------------------------------------------------------------------
 _BUBBLE_LOCK = threading.RLock()
 _BUBBLE_STATE = {"visible": False, "text": "", "agent": "unknown",
-                 "why": "", "last_shown": 0.0}
+                 "why": "", "last_shown": 0.0,
+                 "x": 0, "y": 0, "w": 0, "h": 0}
+
+# Top-margin from the primary monitor's work area when anchoring the bubble.
+BUBBLE_TOP_MARGIN = 24
 _BUBBLE_STOP_EVENT = None
 _BUBBLE_REFRESH_EVENT = None
 _BUBBLE_THREAD = None
@@ -139,6 +143,28 @@ def _screen_size():
     return x, y, w, h
 
 
+def _primary_monitor_rect():
+    """Primary monitor rect as (left, top, width, height).
+
+    On a multi-monitor virtual desktop (e.g. two 2560x1440s side by side),
+    centering against the virtual rect lands the bubble on the seam. We
+    anchor to the PRIMARY monitor so the bubble sits inside one screen.
+    Prefer mss.monitors[1] (true primary bounds incl. nonzero origin); fall
+    back to GetSystemMetrics(0/1) which is primary-only at (0, 0).
+    """
+    try:
+        import mss
+        mon = mss.mss().monitors[1]
+        return (int(mon["left"]), int(mon["top"]),
+                int(mon["width"]), int(mon["height"]))
+    except Exception:
+        try:
+            user32 = ctypes.windll.user32
+            return 0, 0, int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
+        except Exception:
+            return 0, 0, 1920, 1080
+
+
 def _render_bubble(agent, what, why):
     """Render the bubble image + its (width, height). Pill-shaped per-agent
     tinted bubble with a filled tag badge and a soft outer halo. The returned
@@ -157,8 +183,8 @@ def _render_bubble(agent, what, why):
                 return ImageFont.load_default()
 
     f_tag = _font(13, bold=True)
-    f_what = _font(18, bold=True)
-    f_why = _font(14)
+    f_what = _font(20, bold=True)
+    f_why = _font(15)
 
     pad_x = 24
     pad_y = 20
@@ -171,7 +197,7 @@ def _render_bubble(agent, what, why):
     tag_pad_y = 4
 
     glow_pad = 10
-    border_w = 3
+    border_w = 4
 
     max_w = 720
     inner_max = max_w - 2 * (glow_pad + pad_x)
@@ -235,9 +261,10 @@ def _render_bubble(agent, what, why):
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    # Soft outer halo: stacked filled rounded rects, outer→inner,
-    # rising alpha. They composite into a neon ring around the bubble.
-    for extra, a in ((8, 10), (6, 20), (4, 34), (2, 52)):
+    # Soft outer halo: stacked filled rounded rects, outer→inner, rising
+    # alpha. Boosted from the original (10/20/34/52) so the neon ring stays
+    # visible on a bright desktop.
+    for extra, a in ((8, 20), (6, 36), (4, 58), (2, 86)):
         d.rounded_rectangle(
             [glow_pad - extra, glow_pad - extra,
              width - 1 - glow_pad + extra, height - 1 - glow_pad + extra],
@@ -246,14 +273,15 @@ def _render_bubble(agent, what, why):
         )
 
     # Bubble fill: dark base blended with the tint at ~15% so each agent's
-    # bubble is subtly colored, not just its border.
+    # bubble is subtly colored, not just its border. Alpha bumped from 235→250
+    # so bright desktops don't bleed through the text.
     base = (13, 20, 30)
     mix = 0.15
     fill_rgb = tuple(int(round(base[i] * (1 - mix) + tint[i] * mix)) for i in range(3))
     d.rounded_rectangle(
         [glow_pad, glow_pad, width - 1 - glow_pad, height - 1 - glow_pad],
         radius=radius,
-        fill=fill_rgb + (235,),
+        fill=fill_rgb + (250,),
         outline=tint + (255,),
         width=border_w,
     )
@@ -279,14 +307,14 @@ def _render_bubble(agent, what, why):
 
     y = cy + tag_h + gap_tag_what
     for i, line in enumerate(what_lines):
-        d.text((cx, y), line, font=f_what, fill=(235, 240, 248, 255))
+        d.text((cx, y), line, font=f_what, fill=(255, 255, 255, 255))
         y += _h(f_what, line)
         if i < len(what_lines) - 1:
             y += what_line_gap
     if why_lines:
         y += gap_what_why
         for i, line in enumerate(why_lines):
-            d.text((cx, y), line, font=f_why, fill=(170, 190, 210, 255))
+            d.text((cx, y), line, font=f_why, fill=(200, 208, 216, 255))
             y += _h(f_why, line)
             if i < len(why_lines) - 1:
                 y += why_line_gap
@@ -494,10 +522,17 @@ def _run_bubble(stop_event, refresh_event, ready_event):
         data = _premultiplied_bgra(img)
         ctypes.memmove(bits, data, len(data))
 
-        # Center horizontally near the top of the virtual desktop.
-        sx, sy, sw, sh = _screen_size()
-        x = sx + (sw - w) // 2
-        y = sy + max(40, sh // 20)
+        # Anchor to the PRIMARY monitor's top-center. Centering against the
+        # virtual desktop lands the bubble on the seam between monitors on a
+        # dual-screen setup.
+        mx, my, mw, mh = _primary_monitor_rect()
+        x = mx + (mw - w) // 2
+        y = my + BUBBLE_TOP_MARGIN
+        with _BUBBLE_LOCK:
+            _BUBBLE_STATE["x"] = int(x)
+            _BUBBLE_STATE["y"] = int(y)
+            _BUBBLE_STATE["w"] = int(w)
+            _BUBBLE_STATE["h"] = int(h)
         dst = POINT(x, y)
         size = SIZE(w, h)
         src = POINT(0, 0)
@@ -716,7 +751,11 @@ def route_narrate_bubble():
         return jsonify({"ok": True,
                         "visible": _BUBBLE_STATE["visible"],
                         "text": _BUBBLE_STATE["text"],
-                        "agent": _BUBBLE_STATE["agent"]})
+                        "agent": _BUBBLE_STATE["agent"],
+                        "x": int(_BUBBLE_STATE.get("x", 0)),
+                        "y": int(_BUBBLE_STATE.get("y", 0)),
+                        "w": int(_BUBBLE_STATE.get("w", 0)),
+                        "h": int(_BUBBLE_STATE.get("h", 0))})
 
 
 # -----------------------------------------------------------------------------
@@ -811,6 +850,16 @@ def route_narrate_state():
         muted = _MUTED
         reply = _REPLY["text"] or None
         reply_ts = _REPLY["ts"]
+    with _BUBBLE_LOCK:
+        bubble = {
+            "visible": bool(_BUBBLE_STATE["visible"]),
+            "agent": _BUBBLE_STATE["agent"],
+            "text": _BUBBLE_STATE["text"],
+            "x": int(_BUBBLE_STATE.get("x", 0)),
+            "y": int(_BUBBLE_STATE.get("y", 0)),
+            "w": int(_BUBBLE_STATE.get("w", 0)),
+            "h": int(_BUBBLE_STATE.get("h", 0)),
+        }
     return jsonify({
         "ok": True,
         "interrupt_pending": interrupt_pending,
@@ -822,6 +871,7 @@ def route_narrate_state():
         "current": current,
         "reply": reply,
         "reply_ts": reply_ts,
+        "bubble": bubble,
     })
 
 

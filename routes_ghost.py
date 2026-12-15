@@ -53,10 +53,10 @@ GHOST_RGB = {
     "white":   (255, 255, 255),
 }
 
-WINDOW_W = 340
-WINDOW_H = 80
-MARKER_X = 22          # marker center within the overlay window
-MARKER_Y = 40
+WINDOW_W = 400
+WINDOW_H = 110
+MARKER_X = 32          # marker center within the overlay window
+MARKER_Y = 55
 INTENT_TTL_SEC = 5.0
 
 _GHOST_LOCK = threading.RLock()
@@ -147,22 +147,27 @@ def _render_overlay(agent, rgb, intent, active=True):
 
     img = Image.new("RGBA", (WINDOW_W, WINDOW_H), (0, 0, 0, 0))
 
-    # Soft glow halo behind the marker
+    # Soft glow halo behind the marker — scaled up ~1.6x and brightened so
+    # the ring reads against a bright desktop.
     halo = Image.new("RGBA", (WINDOW_W, WINDOW_H), (0, 0, 0, 0))
     hd = ImageDraw.Draw(halo)
-    hd.ellipse([MARKER_X - 14, MARKER_Y - 14, MARKER_X + 14, MARKER_Y + 14],
-               fill=rgb + (a(130),))
-    halo = halo.filter(ImageFilter.GaussianBlur(5))
+    hd.ellipse([MARKER_X - 22, MARKER_Y - 22, MARKER_X + 22, MARKER_Y + 22],
+               fill=rgb + (a(180),))
+    halo = halo.filter(ImageFilter.GaussianBlur(8))
     img.alpha_composite(halo)
 
     draw = ImageDraw.Draw(img)
-    # Crosshair arms
-    draw.line([MARKER_X - 14, MARKER_Y, MARKER_X - 5, MARKER_Y], fill=rgb + (a(235),), width=2)
-    draw.line([MARKER_X + 5, MARKER_Y, MARKER_X + 14, MARKER_Y], fill=rgb + (a(235),), width=2)
-    draw.line([MARKER_X, MARKER_Y - 14, MARKER_X, MARKER_Y - 5], fill=rgb + (a(235),), width=2)
-    draw.line([MARKER_X, MARKER_Y + 5, MARKER_X, MARKER_Y + 14], fill=rgb + (a(235),), width=2)
-    # Center dot
-    draw.ellipse([MARKER_X - 4, MARKER_Y - 4, MARKER_X + 4, MARKER_Y + 4], fill=rgb + (a(245),))
+    # Crosshair arms: longer (inner 8 / outer 22) and thicker (width 4).
+    draw.line([MARKER_X - 22, MARKER_Y, MARKER_X - 8, MARKER_Y], fill=rgb + (a(255),), width=4)
+    draw.line([MARKER_X + 8, MARKER_Y, MARKER_X + 22, MARKER_Y], fill=rgb + (a(255),), width=4)
+    draw.line([MARKER_X, MARKER_Y - 22, MARKER_X, MARKER_Y - 8], fill=rgb + (a(255),), width=4)
+    draw.line([MARKER_X, MARKER_Y + 8, MARKER_X, MARKER_Y + 22], fill=rgb + (a(255),), width=4)
+    # Center dot: white outer ring (radius 9) + full-opacity colored fill
+    # (radius 7). The ring makes the dot pop on any background.
+    draw.ellipse([MARKER_X - 9, MARKER_Y - 9, MARKER_X + 9, MARKER_Y + 9],
+                 fill=(255, 255, 255, a(255)))
+    draw.ellipse([MARKER_X - 7, MARKER_Y - 7, MARKER_X + 7, MARKER_Y + 7],
+                 fill=rgb + (a(255),))
 
     try:
         font = ImageFont.truetype("segoeui.ttf", 14)
@@ -182,7 +187,7 @@ def _render_overlay(agent, rgb, intent, active=True):
     bbox = draw.textbbox((0, 0), tag_text, font=font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
-    tag_x = MARKER_X + 28
+    tag_x = MARKER_X + 34
     tag_y = MARKER_Y - th // 2 - 2
     pad_x, pad_y = 7, 3
     draw.rounded_rectangle(
