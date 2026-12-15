@@ -32,6 +32,7 @@ governance_audit.jsonl
 # Runtime signal files (written by the update/restart flow)
 .restart_requested
 .pytest_cache/
+endpoint_hits.json
 
 # Build artifacts
 CoAgent.spec

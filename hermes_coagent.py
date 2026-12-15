@@ -61,6 +61,7 @@ from shared import COAGENT_DIR, SERVER_PORT, TRAY_PORT, SERVER_LOG, _console, _l
 from shared import PID_FILE
 from shared import acquire_single_instance_lock
 from shared import VERSION, AGENT_NAME, BUILD
+from shared import record_endpoint_hit, get_persistent_hits
 
 # -- Flask setup --------------------------------------------------
 from flask import Flask, request, jsonify, Response, g
@@ -505,6 +506,7 @@ def _metrics_record(response):
         return response
     elapsed = (time.time() - getattr(request, "_metrics_start", time.time())) * 1000
     path = request.path
+    record_endpoint_hit(path)
     status = str(response.status_code)
     with _METRICS_LOCK:
         entry = _METRICS.setdefault(path, {"hits": 0, "times": [], "statuses": {}})

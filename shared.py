@@ -161,6 +161,40 @@ SERVER_LOG = COAGENT_DIR / "coagent_server.log"
 PID_FILE = COAGENT_DIR / "coagent.pid"
 SERVER_PORT = 9123
 
+# Persistent per-path hit counters — accumulate across restarts so dead-endpoint
+# audits have real usage data (the in-memory _METRICS in hermes_coagent resets
+# every restart). Flushed to disk on a 30s debounce inside record_endpoint_hit.
+ENDPOINT_HITS_FILE = COAGENT_DIR / "endpoint_hits.json"
+_PERSISTENT_HITS_LOCK = threading.Lock()
+_PERSISTENT_HITS = {}
+_PERSISTENT_HITS_LAST_FLUSH = [0.0]
+try:
+    if ENDPOINT_HITS_FILE.is_file():
+        _loaded_hits = json.loads(ENDPOINT_HITS_FILE.read_text(encoding="utf-8"))
+        if isinstance(_loaded_hits, dict):
+            _PERSISTENT_HITS = _loaded_hits
+except Exception:
+    _PERSISTENT_HITS = {}
+
+
+def record_endpoint_hit(path):
+    """Increment the persistent per-path hit counter, flushing to disk every 30s."""
+    with _PERSISTENT_HITS_LOCK:
+        _PERSISTENT_HITS[path] = _PERSISTENT_HITS.get(path, 0) + 1
+        now = time.time()
+        if now - _PERSISTENT_HITS_LAST_FLUSH[0] >= 30.0:
+            _PERSISTENT_HITS_LAST_FLUSH[0] = now
+            try:
+                ENDPOINT_HITS_FILE.write_text(json.dumps(_PERSISTENT_HITS), encoding="utf-8")
+            except Exception:
+                pass
+
+
+def get_persistent_hits():
+    """Return a snapshot of accumulated per-path hit counts (oldest surviving)."""
+    with _PERSISTENT_HITS_LOCK:
+        return dict(_PERSISTENT_HITS)
+
 
 def _self_port():
     """Runtime server port for internal self-calls.

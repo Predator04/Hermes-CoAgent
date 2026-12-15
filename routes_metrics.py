@@ -5,9 +5,9 @@ import os
 import time
 from collections import Counter
 
-from flask import Blueprint, Response, g, request
+from flask import Blueprint, Response, g, jsonify, request
 
-from shared import _sse_clients, _sse_lock
+from shared import _sse_clients, _sse_lock, get_persistent_hits
 
 
 metrics_bp = Blueprint("metrics", __name__)
@@ -250,6 +250,23 @@ def _render_metrics():
 @metrics_bp.route("/metrics", methods=["GET"])
 def route_metrics():
     return Response(_render_metrics(), mimetype="text/plain; version=0.0.4")
+
+
+@metrics_bp.route("/metrics/hits", methods=["GET"])
+def route_metrics_hits():
+    """Accumulated per-path hit counts (persists across restarts).
+
+    Unlike the in-memory /metrics counters (which reset on restart), these
+    accumulate in endpoint_hits.json so a future dead-endpoint audit has
+    real usage data. Zero-hit registered paths are the dead candidates.
+    """
+    hits = get_persistent_hits()
+    return jsonify({
+        "ok": True,
+        "total_hits": sum(hits.values()),
+        "path_count": len(hits),
+        "hits": hits,
+    })
 
 
 def register_routes(app, state, require_auth):

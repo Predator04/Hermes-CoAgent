@@ -4,6 +4,21 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.36] - 2026-12-14
+
+### Changed
+
+- Cleanup pass (R1-R3): deleted dead files `patch_playwright.py` and
+  `scripts/_consolidate_auto.py` (zero references; superseded); removed two
+  stale `/help` entries that documented non-existent endpoints (`/ocr/click`,
+  `/uia/click_by_name`); fixed four `/help` `path` fields that wrongly embedded
+  query strings (`/help`, `/audit/log`, `/file/watch/changes`, `/clipboard/get`).
+- Added persistent per-path hit counters: `shared.record_endpoint_hit` /
+  `get_persistent_hits` accumulate hit counts in `endpoint_hits.json` (30s
+  debounced flush, survives restarts), and `GET /metrics/hits` exposes them so
+  future dead-endpoint audits have real usage data instead of cold in-memory
+  counters.
+
 ## [8.56.35] - 2026-12-14
 
 ### Added

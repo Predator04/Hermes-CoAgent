@@ -118,7 +118,6 @@ def route_help():
                 "uia_tree": {"method": "GET", "path": "/uia/tree", "desc": "Get UIA accessibility tree (flat list)"},
                 "uia_window_tree": {"method": "GET", "path": "/uia/tree/window/<name>", "desc": "UIA tree for a specific window"},
                 "uia_click": {"method": "POST", "path": "/uia/click", "desc": "Click UIA element by name/type"},
-                "uia_click_by_name": {"method": "POST", "path": "/uia/click_by_name", "body": {"name": "OK", "control_type": "Button"}, "desc": "Click UIA element by name/automation_id"},
                 "uia_type": {"method": "POST", "path": "/uia/type", "body": {"text": "hello"}, "desc": "Type into UIA element"},
                 "uia_find": {"method": "POST", "path": "/uia/find", "body": {"name": "Notepad", "control_type": "Window"}, "desc": "Find UIA element. Prefers top-level window over title-bar child (control_type=Window); returns element_info.score (lower is better: -1 exact+type, 0 exact, 1 substring, 2 contained, 3-5 fuzzy, +4 type mismatch) and element_info.confidence (0.0-1.0); a title-bar fallback match carries a top-level note"},
                 "uia_find_hybrid": {"method": "POST", "path": "/uia/find-hybrid", "desc": "Find element (UIA → OCR fallback)"},
@@ -133,7 +132,6 @@ def route_help():
                 "ocr_screen": {"method": "POST", "path": "/uia/ocr", "desc": "OCR entire screen (text)"},
                 "ocr_find": {"method": "POST", "path": "/ocr/find", "body": {"text": "Search..."}, "desc": "Find text on screen; each match carries center + bounds (word-level) + confidence"},
                 "ocr_read": {"method": "POST", "path": "/ocr/read", "body": {"lang": "eng", "tie_to_uia": True, "line_mode": "tesseract|y_overlap", "region": {"x": 0, "y": 0, "width": 800, "height": 600}}, "desc": "Structured full-screen OCR: every word with bounds/center/confidence + line/block numbers + line-level aggregation. tie_to_uia:true enriches each word with the smallest UIA element whose rect contains its center. line_mode:y_overlap groups words into lines by vertical overlap instead of coarse tesseract line_num. region crops the capture first and offsets returned coords back to full-screen space. Response {ok, word_count, line_count, words, lines, text}"},
-                "ocr_click": {"method": "POST", "path": "/ocr/click", "body": {"text": "OK", "occurrence": 0}, "desc": "Find text and click it"},
             },
             "Process & Window Management": {
                 "process_list": {"method": "GET", "path": "/process/list", "query": {"name": "substring filter on process name", "limit": "max rows (1-1000)", "sort": "mem|cpu|name|pid (default mem)", "fields": "comma-separated projection e.g. name,pid,memory_mb"}, "desc": "List running processes (filter -> sort -> limit -> project)"},
@@ -195,16 +193,16 @@ def route_help():
             "System": {
                 "ping": {"method": "GET", "path": "/ping", "desc": "Health ping"},
                 "version": {"method": "GET", "path": "/version", "desc": "Version and feature list"},
-                "help": {"method": "GET", "path": "/help?format=json|text&compact=true", "desc": "This help page. ?compact=true returns just [{method,path,desc}] one-liners for token-lean discovery"},
+                "help": {"method": "GET", "path": "/help", "desc": "This help page. ?compact=true returns just [{method,path,desc}] one-liners for token-lean discovery"},
                 "metrics": {"method": "GET", "path": "/metrics", "desc": "Prometheus metrics"},
                 "logs": {"method": "GET", "path": "/logs", "desc": "Recent console logs"},
                 "health_score": {"method": "GET", "path": "/health/score", "desc": "Single-call health summary {ok, score (0-100), uptime_seconds, version, error_rate, total_hits, total_errors, latency_ms:{p50,p90,p99}, rate_limit:{limit,refill_per_sec,active_clients}}. Score = 100 minus error-rate and latency penalties"},
-                "audit_log": {"method": "GET", "path": "/audit/log?since=<id>", "desc": "Action audit log: bounded ring buffer of mutating requests (id, ts, method, path, status, request_id, latency_ms, sanitized params). ?since=<id> returns only entries newer than id. Sensitive keys (password/token/secret/auth) redacted"},
+                "audit_log": {"method": "GET", "path": "/audit/log", "desc": "Action audit log: bounded ring buffer of mutating requests (id, ts, method, path, status, request_id, latency_ms, sanitized params). ?since=<id> returns only entries newer than id. Sensitive keys (password/token/secret/auth) redacted"},
                 "audit_log_clear": {"method": "POST", "path": "/audit/log/clear", "desc": "Clear the action audit log"},
                 "file_watch_start": {"method": "POST", "path": "/file/watch", "body": {"path": "C:/folder", "recursive": True, "patterns": ["*.log"]}, "desc": "Start watching a folder for changes (polling, no deps). Returns {ok, watch_id}"},
                 "file_watch_list": {"method": "GET", "path": "/file/watch", "desc": "List active watches {ok, count, watches:[{watch_id, path, recursive, patterns, seq, change_count, snapshot_size}]}"},
                 "file_watch_stop": {"method": "DELETE", "path": "/file/watch/<watch_id>", "desc": "Stop a watch"},
-                "file_watch_changes": {"method": "GET", "path": "/file/watch/changes?watch=<id>&since=<seq>", "desc": "Poll changes (added/modified/deleted) since a sequence number {ok, watch_id, since, seq, count, changes:[{seq, ts, event, rel, path, size, mtime}]}"},
+                "file_watch_changes": {"method": "GET", "path": "/file/watch/changes", "desc": "Poll changes (added/modified/deleted) since a sequence number {ok, watch_id, since, seq, count, changes:[{seq, ts, event, rel, path, size, mtime}]}"},
                 "file_watch_wait": {"method": "POST", "path": "/file/watch/wait", "body": {"watch_id": "1", "timeout_ms": 10000, "interval_ms": 250}, "desc": "Block until a change arrives (pairs with /wait semantics) {ok, matched, elapsed_ms, seq, count, changes}"},
             },
             "Telemetry": {
@@ -218,7 +216,7 @@ def route_help():
             "Power & Clipboard": {
                 "power_sleep": {"method": "POST", "path": "/power/sleep", "desc": "Put system to sleep"},
                 "power_shutdown": {"method": "POST", "path": "/power/shutdown", "desc": "Shut down system"},
-                "clipboard_get": {"method": "GET", "path": "/clipboard/get?reveal=true&formats=1", "desc": "Read clipboard. Secret-looking text (API keys, PATs, JWTs, private keys) is redacted by default; pass ?reveal=true to see raw values. Response carries redacted:true|false and a formats list when ?formats=1"},
+                "clipboard_get": {"method": "GET", "path": "/clipboard/get", "desc": "Read clipboard. Secret-looking text (API keys, PATs, JWTs, private keys) is redacted by default; pass ?reveal=true to see raw values. Response carries redacted:true|false and a formats list when ?formats=1"},
                 "clipboard_set": {"method": "POST", "path": "/clipboard/set", "body": {"text": "hello"}, "desc": "Write clipboard (text; also type=image|files|html|rtf). Plain-text writes are capped at 1,000,000 chars (413 on overflow)"},
             },
             "AI Agent Gateway": {
