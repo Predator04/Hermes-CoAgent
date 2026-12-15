@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.40] - 2026-12-14
+
+### Changed
+
+- O2: split `routes_auto.py` (16,305 lines) — the 120-tool `TOOLS` metadata
+  dict (pure data, ~1,830 lines) now lives in `routes_auto_tools.py`, imported
+  by `routes_auto.py` (now 14,476 lines). The per-tool action handlers and the
+  `_ACTIONS` route table stay in `routes_auto.py`. No behavior change; metadata
+  is now independently maintainable/regenerable.
+
 ## [8.56.39] - 2026-12-14
 
 ### Changed
