@@ -65,7 +65,7 @@ def test_capabilities_endpoint():
                 "audit_log", "file_watch", "health_score", "session_snapshot_restore",
                 "clipboard_redaction", "macro_replay_verify", "screen_monitors",
                 "glow_overlay", "file_ops", "agent_guide", "intent_do", "presence",
-                "command_runner"):
+                "narrator", "command_runner"):
         assert cap in d["capabilities"]
     assert isinstance(d["groups"], list)
 

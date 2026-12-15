@@ -4,6 +4,18 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.55] - 2026-12-14
+
+### Added
+
+- Live narrator, pieces 1-2 (built by Claude per `docs/narrator-spec.md`):
+  - `POST /narrate {agent, what, why}` — push a narration entry + SSE-broadcast
+    `narration`; agent defaults from `X-Agent`.
+  - `GET /narrate/history?limit=50`, `GET /narrate/current`.
+  - On-screen ctypes bubble (no tkinter): `POST /narrate/show`, `POST /narrate/hide`,
+    `GET /narrate/bubble`; per-agent tint from `routes_presence.AGENT_COLORS`,
+    click-through, auto-hides after 8s. Added `narrator` capability flag.
+
 ## [8.56.54] - 2026-12-14
 
 ### Fixed

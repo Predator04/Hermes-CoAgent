@@ -952,6 +952,7 @@ from routes_hud import register_routes as reg_hud
 from glow_border import register_routes as reg_glow
 from routes_teammate import register_routes as reg_teammate
 from routes_presence import register_routes as reg_presence
+from routes_narrator import register_routes as reg_narrator
 from routes_run import register_routes as reg_run
 from routes_idle import register_routes as reg_idle
 from routes_wsl import register_routes as reg_wsl
@@ -1596,6 +1597,8 @@ features["agent_guide"] = True
 features["intent_do"] = True
 reg_presence(app, state, require_auth)
 features["presence"] = True
+reg_narrator(app, state, require_auth)
+features["narrator"] = True
 reg_run(app, state, require_auth)
 features["command_runner"] = True
 features["glow_border"] = True

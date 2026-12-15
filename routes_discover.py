@@ -164,6 +164,7 @@ def register_routes(app, state, require_auth):
             "agent_guide",
             "intent_do",
             "presence",
+            "narrator",
             "command_runner",
             "capabilities_compact",
             "chain_actions",

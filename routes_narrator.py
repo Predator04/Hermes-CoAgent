@@ -1,0 +1,572 @@
+"""Live Narrator — agent-says-what-it's-doing API + on-screen bubble.
+
+Pieces 1-2 of the narrator spec (docs/narrator-spec.md):
+
+  Piece 1 — Narration API + queue
+    POST /narrate {agent, what, why}         push entry + SSE "narration"
+    GET  /narrate/history?limit=50           recent entries (deque maxlen=200)
+    GET  /narrate/current                    the latest entry (or {})
+
+  Piece 2 — On-screen bubble overlay
+    POST /narrate/show {agent, what, why}    start/refresh the bubble
+    POST /narrate/hide                       destroy the bubble
+    GET  /narrate/bubble                     {visible, text, agent}
+
+The bubble is a transparent, click-through, topmost layered window (same
+WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOPMOST pattern
+as glow_border.py — tkinter is NOT used, it crashed the server). Per-agent
+tint comes from routes_presence.AGENT_COLORS; SSE pub/sub reuses
+shared.sse_broadcast — no parallel channels.
+"""
+
+import collections
+import ctypes
+import threading
+import time
+from ctypes import wintypes
+
+from flask import Blueprint, jsonify, request
+
+from shared import _json_body, _wrap_registered_blueprint_routes, sse_broadcast
+
+narrator_bp = Blueprint("narrator", __name__)
+
+# -----------------------------------------------------------------------------
+# In-memory narration log (same shape as _HEALER_LOG / _action_history).
+# -----------------------------------------------------------------------------
+_HISTORY_MAX = 200
+_LOCK = threading.RLock()
+_HISTORY = collections.deque(maxlen=_HISTORY_MAX)  # list of entry dicts
+
+# Auto-hide the bubble this many seconds after the last /narrate or show call.
+AUTO_HIDE_SEC = 8.0
+
+
+def _agent_from(data):
+    agent = (data.get("agent") if isinstance(data, dict) else None) \
+            or request.headers.get("X-Agent") or "unknown"
+    return str(agent).lower().strip() or "unknown"
+
+
+def _push(agent, what, why):
+    entry = {
+        "agent": agent,
+        "what": str(what or "")[:500],
+        "why": str(why or "")[:500],
+        "ts": time.time(),
+    }
+    with _LOCK:
+        _HISTORY.append(entry)
+    sse_broadcast("narration", entry)
+    return entry
+
+
+# -----------------------------------------------------------------------------
+# Bubble overlay (ctypes layered window — no tkinter).
+# -----------------------------------------------------------------------------
+_BUBBLE_LOCK = threading.RLock()
+_BUBBLE_STATE = {"visible": False, "text": "", "agent": "unknown",
+                 "why": "", "last_shown": 0.0}
+_BUBBLE_STOP_EVENT = None
+_BUBBLE_REFRESH_EVENT = None
+_BUBBLE_THREAD = None
+_BUBBLE_WNDPROC_REF = None
+
+# Keyed by glow-color NAME from routes_presence.AGENT_COLORS. Rainbow has no
+# single hue, so it falls back to a neutral blue bubble.
+_COLOR_RGB = {
+    "red": (248, 81, 73),
+    "blue": (88, 166, 255),
+    "green": (63, 185, 80),
+    "cyan": (0, 200, 255),
+    "purple": (163, 113, 247),
+    "amber": (255, 166, 87),
+    "white": (255, 255, 255),
+    "rainbow": (88, 166, 255),
+}
+
+
+def _agent_tint(agent):
+    try:
+        from routes_presence import AGENT_COLORS
+    except Exception:
+        AGENT_COLORS = {}
+    name = AGENT_COLORS.get((agent or "").lower(), "rainbow")
+    return _COLOR_RGB.get(name, _COLOR_RGB["blue"])
+
+
+def _screen_size():
+    """Virtual-desktop size (same helper as glow_border._screen_size)."""
+    user32 = ctypes.windll.user32
+    x = user32.GetSystemMetrics(76)
+    y = user32.GetSystemMetrics(77)
+    w = user32.GetSystemMetrics(78)
+    h = user32.GetSystemMetrics(79)
+    if w <= 0 or w > 100000:
+        w = user32.GetSystemMetrics(0)
+    if h <= 0 or h > 100000:
+        h = user32.GetSystemMetrics(1)
+    return x, y, w, h
+
+
+def _render_bubble(agent, what, why):
+    """Render the bubble image + its (width, height). Soft rounded rectangle
+    tinted per-agent, with the `what` line in bold and `why` beneath it."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    tint = _agent_tint(agent)
+
+    def _font(size, bold=False):
+        try:
+            return ImageFont.truetype("segoeuib.ttf" if bold else "segoeui.ttf", size)
+        except Exception:
+            try:
+                return ImageFont.truetype("arial.ttf", size)
+            except Exception:
+                return ImageFont.load_default()
+
+    f_tag = _font(13, bold=True)
+    f_what = _font(18, bold=True)
+    f_why = _font(14)
+
+    pad = 16
+    max_w = 720
+
+    def _wrap(text, font, max_px):
+        """Simple greedy wrap by words."""
+        if not text:
+            return []
+        img = Image.new("RGBA", (10, 10))
+        d = ImageDraw.Draw(img)
+        words = text.split()
+        lines, cur = [], ""
+        for w in words:
+            trial = (cur + " " + w).strip()
+            if d.textlength(trial, font=font) <= max_px:
+                cur = trial
+            else:
+                if cur:
+                    lines.append(cur)
+                cur = w
+        if cur:
+            lines.append(cur)
+        return lines
+
+    tag = agent.upper()
+    what_lines = _wrap(what or "", f_what, max_w - pad * 2) or [""]
+    why_lines = _wrap(why or "", f_why, max_w - pad * 2)
+
+    tmp = Image.new("RGBA", (10, 10))
+    dm = ImageDraw.Draw(tmp)
+    tag_h = (f_tag.getbbox("Mg")[3] - f_tag.getbbox("Mg")[1]) + 6
+    what_h = sum((f_what.getbbox(l)[3] - f_what.getbbox(l)[1]) + 6 for l in what_lines)
+    why_h = sum((f_why.getbbox(l)[3] - f_why.getbbox(l)[1]) + 4 for l in why_lines)
+
+    text_widths = [dm.textlength(l, font=f_what) for l in what_lines]
+    text_widths += [dm.textlength(l, font=f_why) for l in why_lines]
+    text_widths.append(dm.textlength(tag, font=f_tag))
+    content_w = int(max(text_widths)) if text_widths else 100
+
+    width = min(max_w, content_w + pad * 2)
+    height = pad + tag_h + what_h + (why_h + 4 if why_lines else 0) + pad
+
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    radius = 14
+    d.rounded_rectangle(
+        [0, 0, width - 1, height - 1],
+        radius=radius,
+        fill=(13, 20, 30, 235),
+        outline=tint + (255,),
+        width=2,
+    )
+
+    y = pad
+    d.text((pad, y), tag, font=f_tag, fill=tint + (255,))
+    y += tag_h
+    for line in what_lines:
+        d.text((pad, y), line, font=f_what, fill=(230, 237, 243, 255))
+        y += (f_what.getbbox(line)[3] - f_what.getbbox(line)[1]) + 6
+    if why_lines:
+        y += 4
+        for line in why_lines:
+            d.text((pad, y), line, font=f_why, fill=(160, 180, 200, 255))
+            y += (f_why.getbbox(line)[3] - f_why.getbbox(line)[1]) + 4
+
+    return img, width, height
+
+
+def _premultiplied_bgra(image):
+    import numpy as np
+    arr = np.asarray(image.convert("RGBA"), dtype=np.uint8)
+    out = np.empty_like(arr)
+    out[..., 0] = (arr[..., 2].astype(np.uint16) * arr[..., 3] // 255).astype(np.uint8)
+    out[..., 1] = (arr[..., 1].astype(np.uint16) * arr[..., 3] // 255).astype(np.uint8)
+    out[..., 2] = (arr[..., 0].astype(np.uint16) * arr[..., 3] // 255).astype(np.uint8)
+    out[..., 3] = arr[..., 3]
+    return out.tobytes()
+
+
+def _run_bubble(stop_event, refresh_event, ready_event):
+    """Pump a layered-window loop until stop_event is set, repainting on refresh."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    WS_POPUP = 0x80000000
+    WS_EX_LAYERED = 0x00080000
+    WS_EX_TRANSPARENT = 0x00000020
+    WS_EX_TOPMOST = 0x00000008
+    WS_EX_TOOLWINDOW = 0x00000080
+    WS_EX_NOACTIVATE = 0x08000000
+    ULW_ALPHA = 0x00000002
+    AC_SRC_OVER = 0x00
+    AC_SRC_ALPHA = 0x01
+    BI_RGB = 0
+    DIB_RGB_COLORS = 0
+    WM_DESTROY = 0x0002
+    PM_REMOVE = 0x0001
+    SWP_NOACTIVATE = 0x0010
+    SWP_NOZORDER = 0x0004
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+    class SIZE(ctypes.Structure):
+        _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+    class BLENDFUNCTION(ctypes.Structure):
+        _fields_ = [("BlendOp", ctypes.c_byte), ("BlendFlags", ctypes.c_byte),
+                    ("SourceConstantAlpha", ctypes.c_byte), ("AlphaFormat", ctypes.c_byte)]
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                    ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                    ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD),
+                    ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+                    ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+    class RGBQUAD(ctypes.Structure):
+        _fields_ = [("rgbBlue", ctypes.c_byte), ("rgbGreen", ctypes.c_byte),
+                    ("rgbRed", ctypes.c_byte), ("rgbReserved", ctypes.c_byte)]
+
+    class BITMAPINFO(ctypes.Structure):
+        _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", RGBQUAD * 1)]
+
+    HINSTANCE = getattr(wintypes, "HINSTANCE", wintypes.HANDLE)
+    HICON = getattr(wintypes, "HICON", wintypes.HANDLE)
+    HCURSOR = getattr(wintypes, "HCURSOR", wintypes.HANDLE)
+    HBRUSH = getattr(wintypes, "HBRUSH", wintypes.HANDLE)
+    HWND = getattr(wintypes, "HWND", wintypes.HANDLE)
+    HDC = getattr(wintypes, "HDC", wintypes.HANDLE)
+    HBITMAP = getattr(wintypes, "HBITMAP", wintypes.HANDLE)
+    HMENU = getattr(wintypes, "HMENU", wintypes.HANDLE)
+    ATOM = getattr(wintypes, "ATOM", wintypes.WORD)
+    WPARAM = getattr(wintypes, "WPARAM", ctypes.c_size_t)
+    LPARAM = getattr(wintypes, "LPARAM", ctypes.c_ssize_t)
+    LRESULT = getattr(wintypes, "LRESULT", ctypes.c_ssize_t)
+    COLORREF = getattr(wintypes, "COLORREF", wintypes.DWORD)
+
+    class WNDCLASS(ctypes.Structure):
+        _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", ctypes.c_void_p),
+                    ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+                    ("hInstance", HINSTANCE), ("hIcon", HICON),
+                    ("hCursor", HCURSOR), ("hbrBackground", HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR),
+                    ("lpszClassName", wintypes.LPCWSTR)]
+
+    class MSG(ctypes.Structure):
+        _fields_ = [("hwnd", HWND), ("message", wintypes.UINT),
+                    ("wParam", WPARAM), ("lParam", LPARAM),
+                    ("time", wintypes.DWORD), ("pt", POINT)]
+
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HWND, wintypes.UINT, WPARAM, LPARAM)
+
+    # ctypes safety: EVERY Win32 call needs argtypes+restype, or 64-bit
+    # pointers get truncated and the server crashes (0xc0000005). Same rule
+    # as glow_border.py's _run_glow.
+    user32.DefWindowProcW.argtypes = [HWND, wintypes.UINT, WPARAM, LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASS)]
+    user32.RegisterClassW.restype = ATOM
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        HWND, HMENU, HINSTANCE, ctypes.c_void_p,
+    ]
+    user32.CreateWindowExW.restype = HWND
+    user32.GetDC.argtypes = [HWND]
+    user32.GetDC.restype = HDC
+    user32.ReleaseDC.argtypes = [HWND, HDC]
+    user32.ReleaseDC.restype = ctypes.c_int
+    user32.UpdateLayeredWindow.argtypes = [
+        HWND, HDC, ctypes.POINTER(POINT), ctypes.POINTER(SIZE),
+        HDC, ctypes.POINTER(POINT), COLORREF, ctypes.POINTER(BLENDFUNCTION), wintypes.DWORD,
+    ]
+    user32.UpdateLayeredWindow.restype = wintypes.BOOL
+    user32.ShowWindow.argtypes = [HWND, ctypes.c_int]
+    user32.DestroyWindow.argtypes = [HWND]
+    user32.SetWindowPos.argtypes = [HWND, HWND, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.PeekMessageW.argtypes = [ctypes.POINTER(MSG), HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+    user32.PeekMessageW.restype = wintypes.BOOL
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
+    user32.TranslateMessage.restype = wintypes.BOOL
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
+    user32.DispatchMessageW.restype = LRESULT
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = HINSTANCE
+    gdi32.CreateCompatibleDC.argtypes = [HDC]
+    gdi32.CreateCompatibleDC.restype = HDC
+    gdi32.CreateDIBSection.argtypes = [
+        HDC, ctypes.POINTER(BITMAPINFO), wintypes.UINT,
+        ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD,
+    ]
+    gdi32.CreateDIBSection.restype = HBITMAP
+    gdi32.SelectObject.argtypes = [HDC, wintypes.HANDLE]
+    gdi32.SelectObject.restype = wintypes.HANDLE
+    gdi32.DeleteObject.argtypes = [wintypes.HANDLE]
+    gdi32.DeleteDC.argtypes = [HDC]
+
+    def wnd_proc(hwnd, msg, wparam, lparam):
+        if msg == WM_DESTROY:
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    wnd_proc_ref = WNDPROC(wnd_proc)
+    global _BUBBLE_WNDPROC_REF
+    _BUBBLE_WNDPROC_REF = wnd_proc_ref
+
+    class_name = "HermesCoAgentNarratorBubble"
+    hinstance = kernel32.GetModuleHandleW(None)
+    wc = WNDCLASS()
+    wc.lpfnWndProc = ctypes.cast(wnd_proc_ref, ctypes.c_void_p).value
+    wc.hInstance = hinstance
+    wc.lpszClassName = class_name
+    ctypes.set_last_error(0)
+    atom = user32.RegisterClassW(ctypes.byref(wc))
+    reg_err = ctypes.get_last_error()
+    if not atom and reg_err != 1410:  # ERROR_CLASS_ALREADY_EXISTS
+        raise OSError(f"RegisterClassW failed: {reg_err}")
+
+    ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+
+    # Create once at a nominal size — _paint() resizes/positions per message.
+    hwnd = user32.CreateWindowExW(
+        ex_style, class_name, "Hermes CoAgent Narrator", WS_POPUP,
+        0, 0, 100, 40, None, None, hinstance, None,
+    )
+    if not hwnd:
+        raise OSError(f"CreateWindowExW failed: {ctypes.get_last_error()}")
+
+    screen_dc = user32.GetDC(None)
+    mem_dc = gdi32.CreateCompatibleDC(screen_dc)
+    bitmap = None
+    old_bitmap = None
+
+    def _paint():
+        nonlocal bitmap, old_bitmap
+        with _BUBBLE_LOCK:
+            agent = _BUBBLE_STATE["agent"]
+            what = _BUBBLE_STATE["text"]
+            why = _BUBBLE_STATE["why"]
+        img, w, h = _render_bubble(agent, what, why)
+
+        # Rebuild the DIB at the new size (bubble height varies with text).
+        if old_bitmap:
+            gdi32.SelectObject(mem_dc, old_bitmap)
+        if bitmap:
+            gdi32.DeleteObject(bitmap)
+        bits = ctypes.c_void_p()
+        bmi = BITMAPINFO()
+        bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+        bmi.bmiHeader.biWidth = w
+        bmi.bmiHeader.biHeight = -h
+        bmi.bmiHeader.biPlanes = 1
+        bmi.bmiHeader.biBitCount = 32
+        bmi.bmiHeader.biCompression = BI_RGB
+        bitmap = gdi32.CreateDIBSection(screen_dc, ctypes.byref(bmi),
+                                        DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
+        if not bitmap or not bits:
+            raise OSError("CreateDIBSection failed")
+        old_bitmap = gdi32.SelectObject(mem_dc, bitmap)
+
+        data = _premultiplied_bgra(img)
+        ctypes.memmove(bits, data, len(data))
+
+        # Center horizontally near the top of the virtual desktop.
+        sx, sy, sw, sh = _screen_size()
+        x = sx + (sw - w) // 2
+        y = sy + max(40, sh // 20)
+        dst = POINT(x, y)
+        size = SIZE(w, h)
+        src = POINT(0, 0)
+        blend = BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
+        if not user32.UpdateLayeredWindow(
+            hwnd, screen_dc, ctypes.byref(dst), ctypes.byref(size),
+            mem_dc, ctypes.byref(src), 0, ctypes.byref(blend), ULW_ALPHA,
+        ):
+            raise OSError("UpdateLayeredWindow failed")
+        # SW_SHOWNOACTIVATE = 4; never steal focus.
+        user32.ShowWindow(hwnd, 4)
+
+    try:
+        _paint()
+        ready_event.set()
+        msg = MSG()
+        while not stop_event.is_set():
+            while user32.PeekMessageW(ctypes.byref(msg), hwnd, 0, 0, PM_REMOVE):
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+            if refresh_event.wait(timeout=0.05):
+                refresh_event.clear()
+                try:
+                    _paint()
+                except OSError:
+                    break
+            # Auto-hide after idle.
+            with _BUBBLE_LOCK:
+                age = time.time() - _BUBBLE_STATE.get("last_shown", 0.0)
+            if age > AUTO_HIDE_SEC:
+                break
+    finally:
+        if old_bitmap:
+            gdi32.SelectObject(mem_dc, old_bitmap)
+        if bitmap:
+            gdi32.DeleteObject(bitmap)
+        if mem_dc:
+            gdi32.DeleteDC(mem_dc)
+        if screen_dc:
+            user32.ReleaseDC(None, screen_dc)
+        if hwnd:
+            user32.DestroyWindow(hwnd)
+        with _BUBBLE_LOCK:
+            _BUBBLE_STATE["visible"] = False
+
+
+def _bubble_show(agent, what, why):
+    """Start or refresh the bubble. Returns the current bubble state dict."""
+    global _BUBBLE_STOP_EVENT, _BUBBLE_REFRESH_EVENT, _BUBBLE_THREAD
+    with _BUBBLE_LOCK:
+        _BUBBLE_STATE["agent"] = agent or "unknown"
+        _BUBBLE_STATE["text"] = str(what or "")[:500]
+        _BUBBLE_STATE["why"] = str(why or "")[:500]
+        _BUBBLE_STATE["last_shown"] = time.time()
+        already = bool(_BUBBLE_THREAD and _BUBBLE_THREAD.is_alive())
+        if already:
+            _BUBBLE_STATE["visible"] = True
+            if _BUBBLE_REFRESH_EVENT:
+                _BUBBLE_REFRESH_EVENT.set()
+            return dict(_BUBBLE_STATE)
+        stop_event = threading.Event()
+        refresh_event = threading.Event()
+        _BUBBLE_STOP_EVENT = stop_event
+        _BUBBLE_REFRESH_EVENT = refresh_event
+
+    if not hasattr(ctypes, "windll"):
+        # Non-Windows host: no overlay available, just record logical state.
+        with _BUBBLE_LOCK:
+            _BUBBLE_STATE["visible"] = False
+            return dict(_BUBBLE_STATE)
+
+    ready_event = threading.Event()
+    thread = threading.Thread(
+        target=_run_bubble, args=(stop_event, refresh_event, ready_event),
+        name="narrator-bubble", daemon=True,
+    )
+    with _BUBBLE_LOCK:
+        _BUBBLE_THREAD = thread
+        _BUBBLE_STATE["visible"] = True
+    thread.start()
+    ready_event.wait(timeout=1.0)
+    with _BUBBLE_LOCK:
+        return dict(_BUBBLE_STATE)
+
+
+def _bubble_hide():
+    global _BUBBLE_STOP_EVENT
+    with _BUBBLE_LOCK:
+        if _BUBBLE_STOP_EVENT:
+            _BUBBLE_STOP_EVENT.set()
+        _BUBBLE_STATE["visible"] = False
+        return dict(_BUBBLE_STATE)
+
+
+# -----------------------------------------------------------------------------
+# Routes
+# -----------------------------------------------------------------------------
+
+@narrator_bp.route("/narrate", methods=["POST"])
+def route_narrate():
+    data = _json_body()
+    what = data.get("what") if isinstance(data, dict) else None
+    if not what:
+        return jsonify({"ok": False, "error": "missing 'what'",
+                        "code": "MISSING_PARAM", "http": 400}), 400
+    why = data.get("why") if isinstance(data, dict) else ""
+    agent = _agent_from(data)
+    entry = _push(agent, what, why)
+    try:
+        _bubble_show(agent, entry["what"], entry["why"])
+    except Exception:
+        pass
+    return jsonify({"ok": True, "entry": entry})
+
+
+@narrator_bp.route("/narrate/history", methods=["GET"])
+def route_narrate_history():
+    try:
+        limit = int(request.args.get("limit", 50))
+    except (TypeError, ValueError):
+        limit = 50
+    limit = max(1, min(limit, _HISTORY_MAX))
+    with _LOCK:
+        items = list(_HISTORY)[-limit:]
+    return jsonify({"ok": True, "count": len(items), "entries": items})
+
+
+@narrator_bp.route("/narrate/current", methods=["GET"])
+def route_narrate_current():
+    with _LOCK:
+        entry = _HISTORY[-1] if _HISTORY else {}
+    return jsonify({"ok": True, "entry": entry})
+
+
+@narrator_bp.route("/narrate/show", methods=["POST"])
+def route_narrate_show():
+    data = _json_body()
+    what = data.get("what") if isinstance(data, dict) else None
+    if not what:
+        return jsonify({"ok": False, "error": "missing 'what'",
+                        "code": "MISSING_PARAM", "http": 400}), 400
+    why = data.get("why") if isinstance(data, dict) else ""
+    agent = _agent_from(data)
+    try:
+        state = _bubble_show(agent, what, why)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc),
+                        "code": "BUBBLE_FAILED", "http": 500}), 500
+    return jsonify({"ok": True, "bubble": state})
+
+
+@narrator_bp.route("/narrate/hide", methods=["POST"])
+def route_narrate_hide():
+    state = _bubble_hide()
+    return jsonify({"ok": True, "bubble": state})
+
+
+@narrator_bp.route("/narrate/bubble", methods=["GET"])
+def route_narrate_bubble():
+    with _BUBBLE_LOCK:
+        return jsonify({"ok": True,
+                        "visible": _BUBBLE_STATE["visible"],
+                        "text": _BUBBLE_STATE["text"],
+                        "agent": _BUBBLE_STATE["agent"]})
+
+
+def register_routes(app, state, require_auth):
+    app.register_blueprint(narrator_bp)
+    _wrap_registered_blueprint_routes(app, narrator_bp.name, require_auth)
+    state.narrator = {"status": "registered"}
