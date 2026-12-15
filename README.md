@@ -62,6 +62,12 @@ curl http://127.0.0.1:9123/help
 | **Phone Sequence Memory** | Android self-learning controller: relay bridge + named action-sequence record/replay + proxy to the phone's on-device `telemetry` (`/phone/*`) |
 | **Remote Access** | Web dashboard, mobile remote view, SSE screen stream, SMS bridge, phone bridge via ADB |
 | **Security** | Bearer auth, CSRF protection, rate limiting, CORS, secret file ignores, private URL blocking |
+| **Multi-Agent Presence** | Turn-taking between AI agents — `X-Agent` identity, claim/release, `AGENT_BUSY` 409, per-agent glow overlay |
+| **Live Narrator** | Voice TTS + floating speech bubble — `/narrate/*` (speak, interrupt, redirect, reply, mute) with per-agent color |
+| **Ghost Cursor** | Presence-gated overlay cursor showing an agent's intent — `/ghost/*` (move, intent, show, hide), dims for non-holders |
+| **Smooth Mouse Glide** | 60fps eased cursor movement — `/mouse/glide` (linear / ease_in / ease_out / ease_in_out) |
+| **Agent Cursor Skin** | Custom large colored cursor while an agent drives — `/cursor/*`, auto-activates on presence claim |
+| **Teammate Guide** | `/kb` agent guide + `/do` intent dispatcher for snappy cross-agent handoff |
 
 ## Authentication
 
@@ -129,6 +135,21 @@ Codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLO
 | `POST` | `/mouse/click` | Click at coordinates |
 | `POST` | `/mouse/scroll` | Scroll at position |
 | `POST` | `/mouse/drag` | Click and drag |
+| `POST` | `/mouse/glide` | Smoothly glide the mouse to (x,y) with easing + duration |
+| `POST` | `/cursor/enable` | Enable/disable the custom agent cursor skin |
+| `POST` | `/presence/claim` | Claim desktop control (multi-agent turn-taking) |
+| `POST` | `/presence/release` | Release the presence claim |
+| `GET` | `/presence` | Current presence holder + agents |
+| `POST` | `/narrate/speak` | Speak text via voice TTS + floating bubble |
+| `POST` | `/narrate/interrupt` | Cooperative-cancel in-progress narration |
+| `POST` | `/narrate/reply` | Narrate the operator's reply |
+| `GET` | `/narrate/state` | Narrator state (interrupt/redirect/mute) |
+| `POST` | `/ghost/move` | Move the ghost cursor overlay |
+| `POST` | `/ghost/intent` | Show ghost cursor intent |
+| `POST` | `/ghost/show` | Show the ghost cursor |
+| `POST` | `/ghost/hide` | Hide the ghost cursor |
+| `GET` | `/kb` | Teammate knowledge-base guide |
+| `POST` | `/do` | Intent dispatcher |
 | `POST` | `/key/type` | Type text (optional `require_foreground_title` / `require_foreground_pid` guard: 409 + no keystrokes on mismatch) |
 | `POST` | `/key/press` | Send key combination (same optional foreground guards) |
 | `POST` | `/window/focus` | Focus/activate a window by pid/title/name; returns `status: ok` only when foreground is confirmed, else `focus_failed` + actual foreground window |
@@ -278,6 +299,12 @@ Hermes-CoAgent/
 | `routes_webcam.py` | Webcam capture |
 | `routes_webhooks.py` | Webhook registration and dispatch |
 | `routes_webrtc.py` | Remote desktop MJPEG stream |
+| `routes_presence.py` | Multi-agent presence + input turn-taking |
+| `routes_narrator.py` | Live narrator (voice TTS + floating bubble) |
+| `routes_ghost.py` | Ghost cursor overlay (position/intent/dimming) |
+| `routes_cursor_skin.py` | Custom agent cursor skin overlay |
+| `routes_v63.py` | Cursor enable/style/status endpoints |
+| `routes_teammate.py` | Teammate guide (`/kb`) + intent dispatcher (`/do`) |
 | `routes_wol.py` | Wake-on-LAN |
 
 Plus **59 auto-route modules** (`routes_auto_*.py`) wrapping common Windows CLI tools (ipconfig, netsh, choco, winget, etc.).
