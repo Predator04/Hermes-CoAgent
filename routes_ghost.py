@@ -1,4 +1,4 @@
-"""Ghost cursor overlay — visualizes each agent's cursor target (pieces 1+2).
+"""Ghost cursor overlay — visualizes each agent's cursor target (pieces 1-3).
 
 A single transparent, topmost, click-through window renders a per-agent-colored
 cursor marker (dot + crosshair + agent label) at a screen position, with an
@@ -9,8 +9,15 @@ negative values on a left-side monitor work.
 Routes:
   POST /ghost/move    {x, y, agent?, monitor?}            move the marker
   POST /ghost/intent  {x, y, action, label, agent?}       show intent preview
+  POST /ghost/show    {agent}                             reveal an agent's ghost
+  POST /ghost/hide    {agent}                             hide an agent's ghost
   POST /ghost/clear                                       hide marker + intent
-  GET  /ghost/state                                       {visible,x,y,agent,intent}
+  GET  /ghost/state                                       {visible,x,y,agent,intent,
+                                                           holder,active,...}
+
+The current presence-holder's ghost renders at full opacity; any other agent's
+ghost renders dimmed. If no presence claim is active, the ghost is treated as
+active (preserves pieces 1-2 behavior when the presence stack is absent).
 
 Mirrors the ``glow_border`` overlay pattern (ctypes layered window with full
 ``argtypes``/``restype`` on every Win32 call — missing ``argtypes`` truncates
@@ -27,7 +34,7 @@ from ctypes import wintypes
 from flask import Blueprint, jsonify, request
 
 from shared import _console, _json_body, _wrap_registered_blueprint_routes, sse_broadcast
-from routes_presence import AGENT_COLORS
+from routes_presence import AGENT_COLORS, get_active_claim
 
 ghost_bp = Blueprint("ghost", __name__)
 
@@ -76,6 +83,31 @@ def _agent_color_rgb(agent):
     return GHOST_RGB.get(label, GHOST_RGB["rainbow"])
 
 
+def _presence_holder():
+    """Return the presence-holder agent name, or ``None`` if there's no active
+    claim (or the presence stack is unavailable). Errors are swallowed so a
+    broken presence import can't knock out the ghost overlay.
+    """
+    try:
+        claim = get_active_claim()
+    except Exception:
+        return None
+    if not claim:
+        return None
+    holder = (claim.get("agent") or "").strip().lower()
+    return holder or None
+
+
+def _is_active(agent, holder):
+    """True if the ghost owned by ``agent`` should render at full opacity.
+
+    No active claim -> everything is active (pieces 1-2 default).
+    """
+    if holder is None:
+        return True
+    return (agent or "").strip().lower() == holder
+
+
 def _ghost_state_payload_locked():
     """Build the public /ghost/state payload. Caller must hold _GHOST_LOCK.
 
@@ -86,13 +118,17 @@ def _ghost_state_payload_locked():
     if intent and intent.get("expires_at") and time.time() > intent["expires_at"]:
         _GHOST_STATE["intent"] = None
         intent = None
+    agent = _GHOST_STATE.get("agent")
+    holder = _presence_holder()
     return {
         "visible": bool(_GHOST_STATE["visible"]),
         "x": int(_GHOST_STATE["x"]),
         "y": int(_GHOST_STATE["y"]),
-        "agent": _GHOST_STATE.get("agent"),
+        "agent": agent,
         "intent": {"action": intent["action"], "label": intent["label"]} if intent else None,
         "monitor": _GHOST_STATE.get("monitor"),
+        "holder": holder,
+        "active": _is_active(agent, holder),
     }
 
 
@@ -100,8 +136,14 @@ def _ghost_state_payload_locked():
 # Overlay rendering (PIL -> premultiplied BGRA for UpdateLayeredWindow)
 # ---------------------------------------------------------------------------
 
-def _render_overlay(agent, rgb, intent):
+def _render_overlay(agent, rgb, intent, active=True):
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    # Dimmed (non-holder) ghosts render semi-transparent and drop the intent
+    # label, matching the "full color + intent label" (active) contract.
+    scale = 1.0 if active else 0.45
+    def a(x):
+        return max(0, min(255, int(round(x * scale))))
 
     img = Image.new("RGBA", (WINDOW_W, WINDOW_H), (0, 0, 0, 0))
 
@@ -109,18 +151,18 @@ def _render_overlay(agent, rgb, intent):
     halo = Image.new("RGBA", (WINDOW_W, WINDOW_H), (0, 0, 0, 0))
     hd = ImageDraw.Draw(halo)
     hd.ellipse([MARKER_X - 14, MARKER_Y - 14, MARKER_X + 14, MARKER_Y + 14],
-               fill=rgb + (130,))
+               fill=rgb + (a(130),))
     halo = halo.filter(ImageFilter.GaussianBlur(5))
     img.alpha_composite(halo)
 
     draw = ImageDraw.Draw(img)
     # Crosshair arms
-    draw.line([MARKER_X - 14, MARKER_Y, MARKER_X - 5, MARKER_Y], fill=rgb + (235,), width=2)
-    draw.line([MARKER_X + 5, MARKER_Y, MARKER_X + 14, MARKER_Y], fill=rgb + (235,), width=2)
-    draw.line([MARKER_X, MARKER_Y - 14, MARKER_X, MARKER_Y - 5], fill=rgb + (235,), width=2)
-    draw.line([MARKER_X, MARKER_Y + 5, MARKER_X, MARKER_Y + 14], fill=rgb + (235,), width=2)
+    draw.line([MARKER_X - 14, MARKER_Y, MARKER_X - 5, MARKER_Y], fill=rgb + (a(235),), width=2)
+    draw.line([MARKER_X + 5, MARKER_Y, MARKER_X + 14, MARKER_Y], fill=rgb + (a(235),), width=2)
+    draw.line([MARKER_X, MARKER_Y - 14, MARKER_X, MARKER_Y - 5], fill=rgb + (a(235),), width=2)
+    draw.line([MARKER_X, MARKER_Y + 5, MARKER_X, MARKER_Y + 14], fill=rgb + (a(235),), width=2)
     # Center dot
-    draw.ellipse([MARKER_X - 4, MARKER_Y - 4, MARKER_X + 4, MARKER_Y + 4], fill=rgb + (245,))
+    draw.ellipse([MARKER_X - 4, MARKER_Y - 4, MARKER_X + 4, MARKER_Y + 4], fill=rgb + (a(245),))
 
     try:
         font = ImageFont.truetype("segoeui.ttf", 14)
@@ -128,7 +170,7 @@ def _render_overlay(agent, rgb, intent):
         font = ImageFont.load_default()
 
     label_text = (agent or "agent").strip() or "agent"
-    if intent:
+    if intent and active:
         action = str(intent.get("action", "")).strip()
         hint = str(intent.get("label", "")).strip()
         parts = [p for p in (label_text, action, hint) if p]
@@ -146,9 +188,9 @@ def _render_overlay(agent, rgb, intent):
     draw.rounded_rectangle(
         [tag_x - pad_x, tag_y - pad_y,
          min(WINDOW_W - 1, tag_x + tw + pad_x), tag_y + th + pad_y],
-        radius=6, fill=(12, 18, 24, 215), outline=rgb + (235,), width=1,
+        radius=6, fill=(12, 18, 24, a(215)), outline=rgb + (a(235),), width=1,
     )
-    draw.text((tag_x, tag_y - 2), tag_text, fill=(245, 250, 255, 245), font=font)
+    draw.text((tag_x, tag_y - 2), tag_text, fill=(245, 250, 255, a(245)), font=font)
     return img
 
 
@@ -390,22 +432,27 @@ def _run_overlay():
                 if intent and intent.get("expires_at") and time.time() > intent["expires_at"]:
                     _GHOST_STATE["intent"] = None
                     intent = None
+                agent = _GHOST_STATE.get("agent")
                 snap = {
                     "visible": bool(_GHOST_STATE["visible"]),
                     "x": int(_GHOST_STATE["x"]),
                     "y": int(_GHOST_STATE["y"]),
-                    "agent": _GHOST_STATE.get("agent"),
+                    "agent": agent,
                     "intent": intent,
                 }
+            # Re-read presence OUTSIDE _GHOST_LOCK — get_active_claim() takes
+            # the presence lock, so nesting the two creates an avoidable
+            # cross-module ordering dependency.
+            snap["active"] = _is_active(snap["agent"], _presence_holder())
 
             if snap["visible"]:
                 rgb = _agent_color_rgb(snap["agent"])
                 intent_key = None
-                if snap["intent"]:
+                if snap["intent"] and snap["active"]:
                     intent_key = (snap["intent"].get("action"), snap["intent"].get("label"))
-                key = (snap["x"], snap["y"], snap["agent"], rgb, intent_key)
+                key = (snap["x"], snap["y"], snap["agent"], rgb, intent_key, snap["active"])
                 if key != last_key:
-                    img = _render_overlay(snap["agent"], rgb, snap["intent"])
+                    img = _render_overlay(snap["agent"], rgb, snap["intent"], active=snap["active"])
                     data = _premultiplied_bgra(img)
                     ctypes.memmove(bits, data, len(data))
                     dst.x = snap["x"] - MARKER_X
@@ -546,6 +593,43 @@ def route_ghost_clear():
         payload = _ghost_state_payload_locked()
     _WAKE.set()
     if was_visible:
+        sse_broadcast("ghost_hide", {"agent": agent})
+    return jsonify(payload)
+
+
+@ghost_bp.route("/ghost/show", methods=["POST"])
+def route_ghost_show():
+    data = _json_body()
+    agent = _request_agent(data)
+    with _GHOST_LOCK:
+        prev_visible = _GHOST_STATE["visible"]
+        prev_agent = (_GHOST_STATE.get("agent") or "").strip().lower() or None
+        _GHOST_STATE["agent"] = agent
+        _GHOST_STATE["visible"] = True
+        payload = _ghost_state_payload_locked()
+    _ensure_overlay()
+    _WAKE.set()
+    # Fire ghost_show whenever we newly reveal, or when the owning agent
+    # flips — otherwise listeners that key off the event would miss the
+    # handoff.
+    if not prev_visible or prev_agent != agent:
+        sse_broadcast("ghost_show", {"agent": agent})
+    return jsonify(payload)
+
+
+@ghost_bp.route("/ghost/hide", methods=["POST"])
+def route_ghost_hide():
+    data = _json_body()
+    agent = _request_agent(data)
+    with _GHOST_LOCK:
+        cur_agent = (_GHOST_STATE.get("agent") or "").strip().lower() or None
+        was_visible = _GHOST_STATE["visible"]
+        hid = was_visible and (cur_agent is None or cur_agent == agent)
+        if hid:
+            _GHOST_STATE.update(visible=False, intent=None)
+        payload = _ghost_state_payload_locked()
+    _WAKE.set()
+    if hid:
         sse_broadcast("ghost_hide", {"agent": agent})
     return jsonify(payload)
 

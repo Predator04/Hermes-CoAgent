@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.58] - 2026-12-14
+
+### Added
+
+- Ghost cursor piece 3 (built by Claude per `docs/ghost-cursor-spec.md`):
+  - Presence/turn-taking integration: only the presence-holder's ghost renders
+    active; non-holders' ghosts render dimmed (~45% alpha). `POST /ghost/show {agent}`,
+    `POST /ghost/hide {agent}` tied to claim/release; `GET /ghost/state` now reports
+    `holder` + `active`. Completes the ghost-cursor spec.
+
 ## [8.56.57] - 2026-12-14
 
 ### Added

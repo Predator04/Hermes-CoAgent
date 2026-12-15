@@ -72,9 +72,10 @@ def test_move_updates_state_and_broadcasts(monkeypatch):
     r = client.post("/ghost/move", json={"x": 640, "y": 360, "agent": "muse"})
     assert r.status_code == 200
     body = r.get_json()
+    # With no active presence claim the ghost defaults to active (no dimming).
     assert body == {
         "visible": True, "x": 640, "y": 360, "agent": "muse",
-        "intent": None, "monitor": None,
+        "intent": None, "monitor": None, "holder": None, "active": True,
     }
 
     kinds = [e[0] for e in events]
@@ -198,3 +199,152 @@ def test_sse_broadcast_uses_shared(monkeypatch):
     # Confirms the module-level sse_broadcast is the one from shared.* (so it
     # routes through the single SSE bus rather than a parallel one).
     assert routes_ghost.sse_broadcast is shared.sse_broadcast
+
+
+# ---------------------------------------------------------------------------
+# Piece 3: presence integration + /ghost/show + /ghost/hide
+# ---------------------------------------------------------------------------
+
+def _mock_holder(monkeypatch, agent):
+    """Pretend presence is held by ``agent`` (or no claim if None)."""
+    claim = None if agent is None else {"agent": agent}
+    monkeypatch.setattr(routes_ghost, "get_active_claim", lambda: claim)
+
+
+def test_state_reports_no_holder_when_presence_empty(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    client.post("/ghost/move", json={"x": 1, "y": 2, "agent": "hermes"})
+    body = client.get("/ghost/state").get_json()
+    assert body["holder"] is None
+    # No claim -> active regardless of agent (piece 1-2 default preserved).
+    assert body["active"] is True
+
+
+def test_state_active_when_agent_matches_presence_holder(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, "muse")
+    client.post("/ghost/move", json={"x": 5, "y": 6, "agent": "muse"})
+    body = client.get("/ghost/state").get_json()
+    assert body["holder"] == "muse"
+    assert body["agent"] == "muse"
+    assert body["active"] is True
+
+
+def test_state_dimmed_when_agent_is_not_presence_holder(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, "muse")
+    client.post("/ghost/move", json={"x": 5, "y": 6, "agent": "claude"})
+    body = client.get("/ghost/state").get_json()
+    assert body["holder"] == "muse"
+    assert body["agent"] == "claude"
+    assert body["active"] is False
+
+
+def test_presence_lookup_failure_falls_back_to_active(monkeypatch):
+    # If the presence helper raises, piece 1-2 behavior must be preserved
+    # (treat ghost as active, don't drop the overlay).
+    client = _client(monkeypatch)
+
+    def boom():
+        raise RuntimeError("presence stack unavailable")
+
+    monkeypatch.setattr(routes_ghost, "get_active_claim", boom)
+    client.post("/ghost/move", json={"x": 1, "y": 2, "agent": "muse"})
+    body = client.get("/ghost/state").get_json()
+    assert body["holder"] is None
+    assert body["active"] is True
+
+
+def test_show_sets_visible_and_broadcasts_ghost_show(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    events = _capture_sse(monkeypatch)
+
+    r = client.post("/ghost/show", json={"agent": "hermes"})
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["visible"] is True
+    assert body["agent"] == "hermes"
+
+    kinds = [e[0] for e in events]
+    assert kinds == ["ghost_show"]
+    assert events[0][1] == {"agent": "hermes"}
+
+
+def test_show_from_x_agent_header(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    r = client.post("/ghost/show", headers={"X-Agent": "claude"})
+    assert r.status_code == 200
+    assert r.get_json()["agent"] == "claude"
+
+
+def test_show_switching_agents_re_emits_ghost_show(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    client.post("/ghost/show", json={"agent": "muse"})
+
+    events = _capture_sse(monkeypatch)
+    r = client.post("/ghost/show", json={"agent": "hermes"})
+    assert r.status_code == 200
+    # Agent flipped from muse -> hermes, so listeners should see ghost_show.
+    kinds = [e[0] for e in events]
+    assert kinds == ["ghost_show"]
+    assert events[0][1] == {"agent": "hermes"}
+
+
+def test_show_same_agent_twice_only_emits_once(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    client.post("/ghost/show", json={"agent": "muse"})
+
+    events = _capture_sse(monkeypatch)
+    r = client.post("/ghost/show", json={"agent": "muse"})
+    assert r.status_code == 200
+    assert events == []
+
+
+def test_hide_hides_and_broadcasts_ghost_hide(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    client.post("/ghost/show", json={"agent": "hermes"})
+
+    events = _capture_sse(monkeypatch)
+    r = client.post("/ghost/hide", json={"agent": "hermes"})
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["visible"] is False
+
+    kinds = [e[0] for e in events]
+    assert kinds == ["ghost_hide"]
+    assert events[0][1] == {"agent": "hermes"}
+
+
+def test_hide_mismatched_agent_is_noop(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    client.post("/ghost/show", json={"agent": "hermes"})
+
+    events = _capture_sse(monkeypatch)
+    # Only the owning agent should be able to hide the ghost — a stray call
+    # from another agent must not tear down someone else's overlay.
+    r = client.post("/ghost/hide", json={"agent": "claude"})
+    assert r.status_code == 200
+    assert r.get_json()["visible"] is True
+    assert events == []
+
+
+def test_hide_when_already_hidden_does_not_broadcast(monkeypatch):
+    client = _client(monkeypatch)
+    _mock_holder(monkeypatch, None)
+    events = _capture_sse(monkeypatch)
+    r = client.post("/ghost/hide", json={"agent": "hermes"})
+    assert r.status_code == 200
+    assert events == []
+
+
+def test_show_and_hide_enforce_auth(monkeypatch):
+    client = _client(monkeypatch, require_auth=_auth)
+    assert client.post("/ghost/show", json={"agent": "muse"}).status_code == 401
+    assert client.post("/ghost/hide", json={"agent": "muse"}).status_code == 401
