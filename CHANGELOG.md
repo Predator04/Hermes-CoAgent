@@ -4,6 +4,26 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.62] - 2026-12-14
+
+### Added
+
+- `POST /mouse/glide {x,y,duration_ms,easing}` — server-side 60fps cursor motion with
+  easing (linear/ease_in/ease_out/ease_in_out), SSE `ghost_move` follow (~15Hz),
+  emergency-stop cancellation.
+- Cursor skin (`routes_cursor_skin.py`): 96px (3x) colored agent cursor replaces the
+  real cursor while an agent holds presence, restore on release. Auto-tied to
+  presence claim/release; `ShowCursor` count-balanced; rainbow animation for muse/echo.
+
+## [8.56.61] - 2026-12-14
+
+### Changed
+
+- Visibility fixes (per the operator): narrator bubble anchored to the PRIMARY monitor's
+  top-center (was straddling the two-monitor seam on the 5120-wide virtual desktop),
+  bigger/bolder white text, more-opaque fill, thicker 4px border; ghost marker ~1.6x
+  bigger with a full-opacity fill + white outline ring.
+
 ## [8.56.60] - 2026-12-14
 
 ### Changed

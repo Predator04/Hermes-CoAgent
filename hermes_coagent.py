@@ -954,6 +954,7 @@ from routes_teammate import register_routes as reg_teammate
 from routes_presence import register_routes as reg_presence
 from routes_narrator import register_routes as reg_narrator
 from routes_ghost import register_routes as reg_ghost
+from routes_cursor_skin import register_routes as reg_cursor_skin
 from routes_run import register_routes as reg_run
 from routes_idle import register_routes as reg_idle
 from routes_wsl import register_routes as reg_wsl
@@ -1602,6 +1603,8 @@ reg_narrator(app, state, require_auth)
 features["narrator"] = True
 reg_ghost(app, state, require_auth)
 features["ghost_cursor"] = True
+reg_cursor_skin(app, state, require_auth)
+features["cursor_skin"] = True
 reg_run(app, state, require_auth)
 features["command_runner"] = True
 features["glow_border"] = True

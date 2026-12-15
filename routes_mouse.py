@@ -8,8 +8,47 @@ import json
 import math
 import random
 from flask import jsonify, request, Response
-from shared import _json_body, _log, _missing_field, _result_response
+from shared import _json_body, _log, _missing_field, _result_response, sse_broadcast
 from shared import idempotency_key, idempotency_replay, idempotency_store
+
+
+# ── /mouse/glide: pure easing + interpolation helpers ────────────────────
+# Kept module-level (not nested inside register_routes) so tests can call
+# them without spinning up a Flask app or touching the real cursor.
+GLIDE_EASINGS = ("linear", "ease_in", "ease_out", "ease_in_out")
+
+
+def _ease(t, kind):
+    """Clamp t to [0,1] then apply one of the four supported easings.
+
+    linear    → t
+    ease_in   → t*t           (slow start, fast end)
+    ease_out  → 1-(1-t)^2     (fast start, slow end)
+    ease_in_out → smoothstep  (slow-fast-slow)
+    """
+    if t <= 0:
+        return 0.0
+    if t >= 1:
+        return 1.0
+    if kind == "linear":
+        return float(t)
+    if kind == "ease_in":
+        return float(t * t)
+    if kind == "ease_out":
+        inv = 1.0 - t
+        return float(1.0 - inv * inv)
+    # ease_in_out (default): cubic smoothstep 3t^2 - 2t^3
+    return float(t * t * (3.0 - 2.0 * t))
+
+
+def _glide_interpolate(x0, y0, x1, y1, t, kind="ease_in_out"):
+    """Return (x, y) at normalized progress ``t`` under easing ``kind``.
+
+    Pure: no I/O, no cursor call. Exposed for tests + any future caller that
+    wants the same curve without driving the mouse.
+    """
+    e = _ease(float(t), kind)
+    return (x0 + (x1 - x0) * e, y0 + (y1 - y0) * e)
 
 try:
     import pyautogui
@@ -1428,6 +1467,114 @@ def register_routes(app, state, require_auth):
         _record_action("drag", {"x1": x1, "y1": y1, "x2": x2, "y2": y2,
                                 "button": btn, "steps": steps,
                                 "duration_ms": duration_ms}, payload)
+        return jsonify(payload)
+
+    @app.route("/mouse/glide", methods=["POST"])
+    @require_auth
+    def route_mouse_glide():
+        """Smoothly animate the cursor from its current position to (x, y).
+
+        Body: {x, y, duration_ms?, easing?}
+          duration_ms default 800 (clamped 50..10000)
+          easing default "ease_in_out"; also linear | ease_in | ease_out
+
+        ~60fps (16.7ms/step). Broadcasts ghost_move SSE events throttled to
+        ~15Hz. Checks the emergency-stop flag each step and aborts early.
+        """
+        d = _json_body()
+        if not isinstance(d, dict):
+            return jsonify({"ok": False, "error": "body must be a JSON object",
+                            "code": "BAD_BODY"}), 400
+        if "x" not in d or "y" not in d:
+            return jsonify({"ok": False, "error": "x and y are required",
+                            "code": "BAD_COORDS"}), 400
+        try:
+            x = int(d["x"])
+            y = int(d["y"])
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "x and y must be integers",
+                            "code": "BAD_COORDS"}), 400
+        try:
+            duration_ms = int(d.get("duration_ms", 800))
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "duration_ms must be an integer",
+                            "code": "BAD_DURATION"}), 400
+        if duration_ms < 0:
+            return jsonify({"ok": False, "error": "duration_ms must be >= 0",
+                            "code": "BAD_DURATION"}), 400
+        duration_ms = max(0, min(10000, duration_ms))
+        easing = str(d.get("easing", "ease_in_out")).lower().strip()
+        if easing not in GLIDE_EASINGS:
+            return jsonify({"ok": False, "error": f"easing must be one of {list(GLIDE_EASINGS)}",
+                            "code": "BAD_EASING"}), 400
+
+        if state and state.emergency_stop:
+            return jsonify({"ok": False, "error": "Emergency stop engaged",
+                            "code": "EMERGENCY_STOP"}), 503
+
+        # Read the starting cursor position via the same Win32 call /cursor/pos
+        # uses; fall back to pyautogui on non-Windows hosts.
+        try:
+            if hasattr(ctypes, "windll"):
+                pt = ctypes.wintypes.POINT()
+                ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+                x0, y0 = int(pt.x), int(pt.y)
+            else:
+                px, py = pyautogui.position()
+                x0, y0 = int(px), int(py)
+        except Exception:
+            x0, y0 = 0, 0
+
+        # Step at ~60fps. For zero-duration requests just snap to the target.
+        step_ms = 16.7
+        steps = max(1, int(round(duration_ms / step_ms))) if duration_ms > 0 else 1
+        step_delay = (duration_ms / 1000.0) / steps if duration_ms > 0 else 0.0
+
+        last_broadcast = 0.0
+        BROADCAST_INTERVAL = 1.0 / 15.0  # ~15 Hz throttle for SSE ghost_move
+
+        interrupted = False
+        lock = state.input_lock if (state and hasattr(state, "input_lock")) else _GLOBAL_INPUT_LOCK
+        with lock:
+            if state and state.emergency_stop:
+                return jsonify({"ok": False, "error": "Emergency stop engaged",
+                                "code": "EMERGENCY_STOP"}), 503
+            for i in range(1, steps + 1):
+                if state and state.emergency_stop:
+                    interrupted = True
+                    break
+                t = i / steps
+                cx, cy = _glide_interpolate(x0, y0, x, y, t, easing)
+                ix, iy = int(round(cx)), int(round(cy))
+                _set_cursor_pos(ix, iy)
+                now = time.monotonic()
+                if (now - last_broadcast) >= BROADCAST_INTERVAL or i == steps:
+                    last_broadcast = now
+                    try:
+                        sse_broadcast("ghost_move", {"x": ix, "y": iy,
+                                                     "source": "mouse_glide"})
+                    except Exception:
+                        pass
+                if i < steps and step_delay > 0:
+                    time.sleep(step_delay)
+            if state:
+                state.last_action_time = time.time()
+
+        _log(f"Glide ({x0},{y0})->({x},{y}) dur={duration_ms}ms easing={easing} "
+             f"steps={steps} interrupted={interrupted}")
+        payload = {
+            "ok": True,
+            "status": "ok" if not interrupted else "interrupted",
+            "action": "glide",
+            "from": {"x": x0, "y": y0},
+            "to": {"x": x, "y": y},
+            "duration_ms": duration_ms,
+            "easing": easing,
+            "steps": steps,
+            "interrupted": interrupted,
+        }
+        _record_action("glide", {"x": x, "y": y, "duration_ms": duration_ms,
+                                 "easing": easing}, payload)
         return jsonify(payload)
 
     @app.route("/mouse/scroll", methods=["POST"])

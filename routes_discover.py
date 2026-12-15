@@ -166,6 +166,7 @@ def register_routes(app, state, require_auth):
             "presence",
             "narrator",
             "ghost_cursor",
+            "cursor_skin",
             "command_runner",
             "capabilities_compact",
             "chain_actions",

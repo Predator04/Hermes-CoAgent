@@ -50,6 +50,29 @@ def get_active_claim():
         return dict(claim)
 
 
+def _cursor_skin_activate(agent):
+    """Lazy-import the cursor-skin module and swap the operator's cursor for the
+    agent's colored cursor. Lazy because routes_cursor_skin lazy-imports back
+    into this module at call time -- importing it at module load would create
+    a circular import chain. Silent on failure so a broken overlay can't block
+    a presence claim.
+    """
+    try:
+        import routes_cursor_skin
+        routes_cursor_skin.activate(agent)
+    except Exception:
+        pass
+
+
+def _cursor_skin_deactivate():
+    """Lazy-import + always restore the operator's cursor. Called from release()."""
+    try:
+        import routes_cursor_skin
+        routes_cursor_skin.deactivate()
+    except Exception:
+        pass
+
+
 def claim(agent, intent="", ttl=60):
     """Soft-lock input for ``agent``. Returns the claim dict."""
     with _LOCK:
@@ -62,11 +85,16 @@ def claim(agent, intent="", ttl=60):
         _PRESENCE["agents"].setdefault(agent, {"last_action": None, "last_action_ts": None})
         c = dict(_PRESENCE["claim"])
     sse_broadcast("presence_claim", {"agent": agent, "intent": str(intent)[:200], "ttl": ttl})
+    _cursor_skin_activate(agent)
     return c
 
 
 def release(agent=None):
-    """Release the input lock (optionally only if ``agent`` is the holder)."""
+    """Release the input lock (optionally only if ``agent`` is the holder).
+
+    ALWAYS restores the operator's cursor when a release actually happens, even
+    if the agent never explicitly disabled the cursor skin.
+    """
     with _LOCK:
         if agent and _PRESENCE.get("holder") != (agent or "").lower():
             return {"released": False, "holder": _PRESENCE.get("holder")}
@@ -74,6 +102,7 @@ def release(agent=None):
         _PRESENCE["claim"] = None
         result = {"released": True}
     sse_broadcast("presence_release", {"agent": (agent or "").lower()})
+    _cursor_skin_deactivate()
     return result
 
 

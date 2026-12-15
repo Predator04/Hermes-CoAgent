@@ -2,11 +2,26 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import routes_presence as rp
+
+
+@pytest.fixture(autouse=True)
+def _stub_cursor_skin(monkeypatch):
+    """Keep claim/release from calling real Win32 ShowCursor during tests.
+
+    The presence stack auto-activates the agent cursor skin on claim and
+    restores the operator's cursor on release; the integration hits real user32
+    calls that would hide the developer's cursor mid-test. These tests only
+    care about the presence state machine, so the hooks are stubbed out.
+    """
+    monkeypatch.setattr(rp, "_cursor_skin_activate", lambda agent: None)
+    monkeypatch.setattr(rp, "_cursor_skin_deactivate", lambda: None)
 
 
 def _reset():
