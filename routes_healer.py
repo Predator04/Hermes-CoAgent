@@ -313,6 +313,11 @@ def _spawn_restart(reason):
             return False
         _RESTART_PENDING = True
     _log_action("restart_requested", "critical", {"reason": reason})
+    try:
+        from shared import write_restart_marker, VERSION as _SHARED_VERSION
+        write_restart_marker(eta_seconds=8, reason=reason, version=str(_SHARED_VERSION))
+    except Exception:
+        pass
 
     def worker():
         time.sleep(1.0)

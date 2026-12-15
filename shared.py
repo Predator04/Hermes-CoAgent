@@ -680,6 +680,64 @@ def _clamp_int(value, default, minimum, maximum):
     return max(minimum, min(maximum, parsed))
 
 
+def _restart_marker_path():
+    import tempfile
+    return os.path.join(tempfile.gettempdir(), "hermes_coagent_restarting.json")
+
+
+def write_restart_marker(eta_seconds=8, reason="", version=""):
+    """Persist a 'restarting' signal so /health can return 503 + Retry-After
+    during the brief handoff window (and a failed restart leaves a trace)."""
+    try:
+        import json
+        payload = {
+            "restarting": True,
+            "started_at": time.time(),
+            "eta_seconds": int(eta_seconds),
+            "reason": str(reason)[:200],
+            "version": str(version),
+        }
+        with open(_restart_marker_path(), "w", encoding="utf-8") as _f:
+            json.dump(payload, _f)
+        return True
+    except Exception:
+        return False
+
+
+def read_restart_marker():
+    """Return {restarting, eta_seconds, retry_after, reason, version} if a fresh
+    restart marker exists, else None."""
+    try:
+        import json
+        _p = _restart_marker_path()
+        if not os.path.exists(_p):
+            return None
+        with open(_p, "r", encoding="utf-8") as _f:
+            data = json.load(_f)
+        age = time.time() - float(data.get("started_at", 0))
+        eta = int(data.get("eta_seconds", 8))
+        if age > max(eta, 30):
+            return None  # stale
+        return {
+            "restarting": True,
+            "eta_seconds": eta,
+            "retry_after": max(1, eta - int(age)),
+            "reason": data.get("reason", ""),
+            "version": data.get("version", ""),
+        }
+    except Exception:
+        return None
+
+
+def clear_restart_marker():
+    try:
+        _p = _restart_marker_path()
+        if os.path.exists(_p):
+            os.remove(_p)
+    except Exception:
+        pass
+
+
 def _capture_screen(region=None):
     """Grab the screen as a PIL RGB image: mss primary, ImageGrab fallback.
 

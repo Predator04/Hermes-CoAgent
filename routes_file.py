@@ -56,6 +56,130 @@ def _safe_is_dir(entry):
     except OSError:
         return False
 
+
+# --- First-class file operations (allowlist + dry-run + undo) ---
+_FILE_OPS_CFG_FILE = os.path.join(str(COAGENT_DIR), "file_ops_allowlist.json")
+_FILE_OPS_UNDO_FILE = os.path.join(str(COAGENT_DIR), "file_ops_undo.json")
+_FILE_OPS_TRASH_DIR = os.path.join(str(COAGENT_DIR), ".trash")
+
+
+def _file_ops_allowlist():
+    """Default = user's Desktop/Documents/Downloads; overridable via
+    COAGENT_DIR/file_ops_allowlist.json {"allowlist": ["C:\\...", ...]}."""
+    import json
+    roots = None
+    if os.path.exists(_FILE_OPS_CFG_FILE):
+        try:
+            with open(_FILE_OPS_CFG_FILE, "r", encoding="utf-8") as _f:
+                roots = json.load(_f).get("allowlist")
+        except Exception:
+            roots = None
+    if not roots:
+        _home = str(Path.home())
+        roots = [os.path.join(_home, "Desktop"), os.path.join(_home, "Documents"),
+                 os.path.join(_home, "Downloads")]
+    return [os.path.normcase(str(Path(r).resolve())) for r in roots if r]
+
+
+def _path_allowed(path):
+    """Return (allowed, resolved). A path is allowed if it is inside the
+    file-ops allowlist."""
+    try:
+        resolved = Path(path).resolve()
+    except Exception:
+        return False, Path(str(path))
+    resolved_n = os.path.normcase(str(resolved))
+    for root in _file_ops_allowlist():
+        if resolved_n == root:
+            return True, resolved
+        try:
+            if os.path.commonpath([resolved_n, root]) == root:
+                return True, resolved
+        except ValueError:
+            continue
+    return False, resolved
+
+
+def _load_undo():
+    import json
+    if not os.path.exists(_FILE_OPS_UNDO_FILE):
+        return []
+    try:
+        with open(_FILE_OPS_UNDO_FILE, "r", encoding="utf-8") as _f:
+            return json.load(_f)
+    except Exception:
+        return []
+
+
+def _save_undo(log):
+    import json
+    try:
+        with open(_FILE_OPS_UNDO_FILE, "w", encoding="utf-8") as _f:
+            json.dump(log, _f)
+        return True
+    except Exception:
+        return False
+
+
+def _append_undo(entry):
+    import json
+    import time as _time
+    try:
+        log = _load_undo()
+        entry["ts"] = int(_time.time())
+        log.append(entry)
+        if len(log) > 200:
+            log = log[-200:]
+        return _save_undo(log)
+    except Exception:
+        return False
+
+
+def _trash_path_for(resolved):
+    import time as _time
+    base = os.path.basename(str(resolved)) or "item"
+    return os.path.join(_FILE_OPS_TRASH_DIR, f"{base}.{int(_time.time() * 1000)}")
+
+
+def _do_undo(entry):
+    """Reverse one undo entry. Returns (ok, message)."""
+    import shutil
+    op = entry.get("op")
+    try:
+        if op == "mkdir":
+            p = entry.get("path")
+            if p and os.path.isdir(p) and not os.listdir(p):
+                os.rmdir(p)
+                return True, f"removed empty dir {p}"
+            return False, f"dir not empty or missing: {p}"
+        if op == "move":
+            src, dst = entry.get("src"), entry.get("dst")
+            if src and dst and os.path.exists(dst):
+                os.makedirs(os.path.dirname(src), exist_ok=True)
+                shutil.move(dst, src)
+                return True, f"moved back {dst} -> {src}"
+            return False, f"dst missing: {dst}"
+        if op == "copy":
+            dst = entry.get("dst")
+            if dst and os.path.exists(dst):
+                if os.path.isdir(dst):
+                    shutil.rmtree(dst)
+                else:
+                    os.remove(dst)
+                return True, f"removed copied {dst}"
+            return False, f"dst missing: {dst}"
+        if op == "trash":
+            src, trash = entry.get("src"), entry.get("trash_path")
+            if src and trash and os.path.exists(trash):
+                os.makedirs(os.path.dirname(src), exist_ok=True)
+                shutil.move(trash, src)
+                return True, f"restored {src}"
+            return False, f"trash entry missing: {trash}"
+        return False, f"unknown op: {op}"
+    except Exception as e:
+        return False, f"{op} undo failed: {e}"
+
+
 def register_routes(app, state, require_auth):
     @app.route("/file/list", methods=["POST"])
     @require_auth
@@ -180,6 +304,154 @@ def register_routes(app, state, require_auth):
             return jsonify({"status": "ok", "path": path, "backup": backup_path})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
+
+    @app.route("/file/mkdir", methods=["POST"])
+    @require_auth
+    def route_file_mkdir():
+        d = _json_body()
+        try:
+            path = _sanitize_path(d.get("path", ""))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 403
+        allowed, resolved = _path_allowed(path)
+        if not allowed:
+            return jsonify({"error": "path outside file-ops allowlist", "path": str(resolved)}), 403
+        if d.get("dry_run"):
+            return jsonify({"status": "dry_run", "op": "mkdir", "path": str(resolved),
+                            "exists": os.path.isdir(str(resolved))})
+        try:
+            os.makedirs(str(resolved), exist_ok=True)
+            _append_undo({"op": "mkdir", "path": str(resolved)})
+            _log(f"Dir created: {resolved}")
+            return jsonify({"status": "ok", "op": "mkdir", "path": str(resolved)})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/file/move", methods=["POST"])
+    @require_auth
+    def route_file_move():
+        d = _json_body()
+        src = d.get("src") or d.get("path")
+        dst = d.get("dst") or d.get("to")
+        if not src or not dst:
+            return jsonify({"error": "src and dst are required"}), 400
+        try:
+            src = _sanitize_path(src)
+            dst = _sanitize_path(dst)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 403
+        ok1, rsrc = _path_allowed(src)
+        ok2, rdst = _path_allowed(dst)
+        if not (ok1 and ok2):
+            return jsonify({"error": "src/dst outside file-ops allowlist",
+                            "src": str(rsrc), "dst": str(rdst)}), 403
+        if not os.path.exists(str(rsrc)):
+            return jsonify({"error": "src not found", "src": str(rsrc)}), 404
+        if d.get("dry_run"):
+            return jsonify({"status": "dry_run", "op": "move", "src": str(rsrc), "dst": str(rdst)})
+        try:
+            import shutil
+            os.makedirs(os.path.dirname(str(rdst)), exist_ok=True)
+            shutil.move(str(rsrc), str(rdst))
+            _append_undo({"op": "move", "src": str(rsrc), "dst": str(rdst)})
+            _log(f"Moved {rsrc} -> {rdst}")
+            return jsonify({"status": "ok", "op": "move", "src": str(rsrc), "dst": str(rdst)})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/file/copy", methods=["POST"])
+    @require_auth
+    def route_file_copy():
+        d = _json_body()
+        src = d.get("src") or d.get("path")
+        dst = d.get("dst") or d.get("to")
+        if not src or not dst:
+            return jsonify({"error": "src and dst are required"}), 400
+        try:
+            src = _sanitize_path(src)
+            dst = _sanitize_path(dst)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 403
+        ok1, rsrc = _path_allowed(src)
+        ok2, rdst = _path_allowed(dst)
+        if not (ok1 and ok2):
+            return jsonify({"error": "src/dst outside file-ops allowlist",
+                            "src": str(rsrc), "dst": str(rdst)}), 403
+        if not os.path.exists(str(rsrc)):
+            return jsonify({"error": "src not found", "src": str(rsrc)}), 404
+        if d.get("dry_run"):
+            return jsonify({"status": "dry_run", "op": "copy", "src": str(rsrc), "dst": str(rdst)})
+        try:
+            import shutil
+            os.makedirs(os.path.dirname(str(rdst)), exist_ok=True)
+            if os.path.isdir(str(rsrc)):
+                shutil.copytree(str(rsrc), str(rdst))
+            else:
+                shutil.copy2(str(rsrc), str(rdst))
+            _append_undo({"op": "copy", "src": str(rsrc), "dst": str(rdst)})
+            _log(f"Copied {rsrc} -> {rdst}")
+            return jsonify({"status": "ok", "op": "copy", "src": str(rsrc), "dst": str(rdst)})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/file/trash", methods=["POST"])
+    @require_auth
+    def route_file_trash():
+        d = _json_body()
+        try:
+            path = _sanitize_path(d.get("path", ""))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 403
+        allowed, resolved = _path_allowed(path)
+        if not allowed:
+            return jsonify({"error": "path outside file-ops allowlist", "path": str(resolved)}), 403
+        if not os.path.exists(str(resolved)):
+            return jsonify({"error": "path not found", "path": str(resolved)}), 404
+        if _is_protected_delete_path(resolved):
+            return jsonify({"error": "refusing to trash a protected directory", "path": str(resolved)}), 403
+        trash_path = _trash_path_for(resolved)
+        if d.get("dry_run"):
+            return jsonify({"status": "dry_run", "op": "trash", "path": str(resolved),
+                            "trash_path": trash_path})
+        try:
+            import shutil
+            os.makedirs(_FILE_OPS_TRASH_DIR, exist_ok=True)
+            shutil.move(str(resolved), trash_path)
+            _append_undo({"op": "trash", "src": str(resolved), "trash_path": trash_path})
+            _log(f"Trashed {resolved} -> {trash_path}")
+            return jsonify({"status": "ok", "op": "trash", "path": str(resolved),
+                            "trash_path": trash_path})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/file/undo", methods=["POST"])
+    @require_auth
+    def route_file_undo():
+        d = _json_body()
+        try:
+            n = max(1, min(int(d.get("n", 1)), 20))
+        except (TypeError, ValueError):
+            n = 1
+        log = _load_undo()
+        if not log:
+            return jsonify({"status": "ok", "undone": 0, "results": [], "remaining": 0})
+        undone = []
+        for _ in range(n):
+            if not log:
+                break
+            entry = log.pop()
+            ok, msg = _do_undo(entry)
+            undone.append({"op": entry.get("op"), "ok": ok, "message": msg})
+        _save_undo(log)
+        _log(f"Undid {len(undone)} file ops")
+        return jsonify({"status": "ok", "undone": len(undone), "results": undone,
+                        "remaining": len(log)})
+
+    @app.route("/file/undo-history", methods=["GET"])
+    @require_auth
+    def route_file_undo_history():
+        log = _load_undo()
+        return jsonify({"count": len(log), "entries": log[-50:]})
 
     @app.route("/app/open", methods=["POST"])
     @require_auth

@@ -160,6 +160,7 @@ def register_routes(app, state, require_auth):
             "screen_monitors",
             "health_score",
             "glow_overlay",
+            "file_ops",
             "capabilities_compact",
             "chain_actions",
             "screen_params",

@@ -60,7 +60,7 @@ os.environ["PYAUTOGUI_FAILSAFE"] = os.environ.get("HERMES_COAGENT_FAILSAFE", "fa
 from shared import COAGENT_DIR, SERVER_PORT, TRAY_PORT, SERVER_LOG, _console, _log, _json_body, _self_port, _wrap_registered_blueprint_routes
 from shared import PID_FILE
 from shared import acquire_single_instance_lock
-from shared import VERSION, AGENT_NAME, BUILD
+from shared import VERSION, AGENT_NAME, BUILD, read_restart_marker, clear_restart_marker
 from shared import record_endpoint_hit, get_persistent_hits
 
 # -- Flask setup --------------------------------------------------
@@ -469,7 +469,11 @@ def _attach_rate_limit_headers(resp):
         resp.headers["X-RateLimit-Limit"] = str(rl["limit"])
         resp.headers["X-RateLimit-Remaining"] = str(rl["remaining"])
         resp.headers["X-RateLimit-Reset"] = str(int(rl["reset"]))
+    resp.headers["X-CoAgent-Version"] = str(VERSION)
     return resp
+
+
+clear_restart_marker()
 
 
 _ACTIVITY_PATH_PREFIXES = (
@@ -1886,6 +1890,13 @@ def route_ping():
 
 @app.route("/health", methods=["GET"])
 def route_health():
+    marker = read_restart_marker()
+    if marker:
+        resp = jsonify({"status": "restarting", "agent": AGENT_NAME, "version": VERSION,
+                        "restarting": True, "eta_seconds": marker["eta_seconds"],
+                        "retry_after": marker["retry_after"]})
+        resp.headers["Retry-After"] = str(marker["retry_after"])
+        return resp, 503
     return jsonify({"status": "ok", "agent": AGENT_NAME, "version": VERSION})
 
 
@@ -1893,6 +1904,12 @@ def route_health():
 def route_health_score():
     """Single-call health summary: uptime, version, error rate, latency
     percentiles, rate-limit state, and an aggregate 0-100 health score."""
+    marker = read_restart_marker()
+    if marker:
+        resp = jsonify({"status": "restarting", "version": VERSION, "restarting": True,
+                        "eta_seconds": marker["eta_seconds"], "retry_after": marker["retry_after"]})
+        resp.headers["Retry-After"] = str(marker["retry_after"])
+        return resp, 503
     import statistics
     uptime = int(time.time() - state.start_time)
     total_hits = 0

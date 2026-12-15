@@ -4,6 +4,22 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.44] - 2026-12-14
+
+### Added
+
+- First-class file operations (teammate feature): `/file/mkdir`, `/file/move`,
+  `/file/copy`, `/file/trash` (soft-delete to `.trash`), `/file/undo`,
+  `/file/undo-history`. Every mutating op enforces a path allowlist (default
+  Desktop/Documents/Downloads, overridable via `file_ops_allowlist.json`),
+  supports `dry_run:true`, and appends to an undo log (last 200 entries, undo
+  reverses mkdir/move/copy/trash). Added `file_ops` capability flag.
+- Restart resilience: `X-CoAgent-Version` header on every response; a restart
+  marker (written before the healer restart, cleared on startup) makes
+  `/health` and `/health/score` return `503 + Retry-After` with
+  `restarting/eta_seconds/retry_after` during the handoff window instead of a
+  silent drop.
+
 ## [8.56.43] - 2026-12-14
 
 ### Changed
