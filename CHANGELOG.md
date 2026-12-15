@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.48] - 2026-12-14
+
+### Fixed
+
+- Restart reliability: `/healer/restart` now triggers the proven-reliable
+  `CoAgentRelaunch` scheduled task (same path the tray icon and manual recovery
+  use) instead of the flaky spawn-then-exit `subprocess.Popen` handoff, with the
+  old direct spawn kept as a fallback. Restart marker eta raised to 15s to match
+  the slower task path.
+
 ## [8.56.47] - 2026-12-14
 
 ### Added

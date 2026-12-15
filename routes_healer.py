@@ -315,7 +315,7 @@ def _spawn_restart(reason):
     _log_action("restart_requested", "critical", {"reason": reason})
     try:
         from shared import write_restart_marker, VERSION as _SHARED_VERSION
-        write_restart_marker(eta_seconds=8, reason=reason, version=str(_SHARED_VERSION))
+        write_restart_marker(eta_seconds=15, reason=reason, version=str(_SHARED_VERSION))
     except Exception:
         pass
 
@@ -334,18 +334,30 @@ def _spawn_restart(reason):
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         try:
-            _proc = subprocess.Popen(args, **kwargs)
-            _log_action("restart_spawned", "critical", {
-                "reason": reason,
-                "new_pid": _proc.pid,
-                "args": [_redact_secret(a) for a in args],
-            })
+            # Prefer the proven-reliable scheduled-task relaunch (the same path
+            # the tray icon and manual recovery use). Its Start-Process fully
+            # detaches the new server from this process's lifetime, avoiding the
+            # spawn-then-exit handoff race that intermittently strands the server.
+            subprocess.run(["schtasks", "/Run", "/TN", "CoAgentRelaunch"],
+                           capture_output=True, timeout=20)
+            _log_action("restart_spawned", "critical", {"reason": reason, "via": "CoAgentRelaunch"})
         except Exception as exc:
-            _log_action("restart_failed", "critical", {"reason": reason, "error": f"{type(exc).__name__}: {exc}"})
-            with _STATUS_LOCK:
-                global _RESTART_PENDING
-                _RESTART_PENDING = False
-            return
+            _log_action("restart_spawn_fallback", "warning",
+                        {"reason": reason, "error": f"{type(exc).__name__}: {exc}"})
+            try:
+                _proc = subprocess.Popen(args, **kwargs)
+                _log_action("restart_spawned", "critical", {
+                    "reason": reason,
+                    "new_pid": _proc.pid,
+                    "args": [_redact_secret(a) for a in args],
+                })
+            except Exception as exc2:
+                _log_action("restart_failed", "critical",
+                            {"reason": reason, "error": f"{type(exc2).__name__}: {exc2}"})
+                with _STATUS_LOCK:
+                    global _RESTART_PENDING
+                    _RESTART_PENDING = False
+                return
         os._exit(0)
 
     threading.Thread(target=worker, name="healer-restart", daemon=True).start()
