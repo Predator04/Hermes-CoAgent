@@ -357,6 +357,14 @@ def _session_monitor_loop():
     # CreateWindowExW on x64).
     kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     user32.CreateWindowExW.restype = wintypes.HWND
+    # Without argtypes, ctypes coerces every arg to 32-bit c_int — the 64-bit
+    # hinst (HMODULE) then overflows ("argument 11: int too long to convert").
+    # Bind the full signature so handles pass as 64-bit pointers.
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+    ]
 
     class_name = "CoAgentSessionMonitorWnd"
     hinst = kernel32.GetModuleHandleW(None)

@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.50] - 2026-12-14
+
+### Fixed
+
+- Session-monitor native-handle bug: `CreateWindowExW` had `restype` but no
+  `argtypes`, so ctypes coerced the 64-bit `hInstance` (HMODULE) to a 32-bit
+  c_int and the monitor thread died at startup with "argument 11: int too long
+  to convert". Bound the full 12-arg signature so handles pass as 64-bit
+  pointers — session-change monitoring now initializes correctly.
+
 ## [8.56.49] - 2026-12-14
 
 ### Added
