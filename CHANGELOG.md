@@ -4,6 +4,18 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.47] - 2026-12-14
+
+### Added
+
+- Multi-agent presence + input turn-taking: agents identify via an
+  `X-Agent: muse|hermes|claude` header (stashed in `g.agent`, distinct glow
+  color per agent). `GET /presence`, `POST /presence/claim {agent,intent,ttl}`,
+  `POST /presence/release`, `GET /presence/agents`. Input-driving calls from a
+  non-holder return `409 AGENT_BUSY {holder,intent,eta}`; read-only calls are
+  always allowed; the operator (`X-Agent: human`) or `?force=true` overrides.
+  Claims auto-expire on idle (ttl). Added `presence` capability flag.
+
 ## [8.56.46] - 2026-12-14
 
 ### Fixed

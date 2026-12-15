@@ -18,7 +18,7 @@ def test_note_activity_noop_when_auto_off(monkeypatch):
 
 def test_note_activity_stamps_timestamp(monkeypatch):
     monkeypatch.setattr(glow_border, "_load_config", lambda: {"auto": True, "idle_timeout": 10})
-    monkeypatch.setattr(glow_border, "auto_start", lambda: None)
+    monkeypatch.setattr(glow_border, "auto_start", lambda color=None: None)
     monkeypatch.setattr(glow_border, "_ensure_activity_watchdog", lambda: None)
     before = glow_border._LAST_ACTIVITY[0]
     glow_border.note_activity()

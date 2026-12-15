@@ -163,6 +163,7 @@ def register_routes(app, state, require_auth):
             "file_ops",
             "agent_guide",
             "intent_do",
+            "presence",
             "capabilities_compact",
             "chain_actions",
             "screen_params",

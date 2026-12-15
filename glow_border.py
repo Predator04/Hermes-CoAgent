@@ -513,7 +513,7 @@ def _save_config(cfg):
     return False
 
 
-def auto_start():
+def auto_start(color=None):
     """Start the glow for an agent task (respects config; no-op if already active or auto off)."""
     cfg = _load_config()
     if not cfg.get("auto", True):
@@ -521,7 +521,7 @@ def auto_start():
     with _LOCK:
         if _STATE.get("active"):
             return dict(_STATE)
-    color = cfg.get("color", "rainbow")
+    color = color if (color in GLOW_COLORS) else cfg.get("color", "rainbow")
     speed = cfg.get("speed", "slow")
     if color not in GLOW_COLORS:
         color = "rainbow"
@@ -535,19 +535,20 @@ def auto_done():
     return _stop_glow()
 
 
-def note_activity():
+def note_activity(color=None):
     """Stamp agent activity and keep the glow visible (Claude Cowork style).
 
     Starts the glow if not already active (respecting the auto config flag) and
     records the last-activity time so the watchdog holds it open while actions
-    keep arriving. No-op when auto is disabled.
+    keep arriving. No-op when auto is disabled. ``color`` (e.g. the driving
+    agent's glow color) overrides the configured color for the duration.
     """
     cfg = _load_config()
     if not cfg.get("auto", True):
         return
     with _LOCK:
         _LAST_ACTIVITY[0] = time.time()
-    auto_start()
+    auto_start(color=color)
     _ensure_activity_watchdog()
 
 

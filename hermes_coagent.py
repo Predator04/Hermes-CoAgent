@@ -487,6 +487,31 @@ _ACTIVITY_PATH_PREFIXES = (
 )
 
 
+def _is_force(req):
+    return req.args.get("force") == "true" or req.headers.get("X-Force") == "true"
+
+
+@app.before_request
+def _presence_guard():
+    """Track X-Agent identity and enforce input turn-taking."""
+    agent = (request.headers.get("X-Agent") or "unknown").lower()
+    g.agent = agent
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.path.startswith(_ACTIVITY_PATH_PREFIXES):
+        try:
+            from routes_presence import get_active_claim, note_activity, agent_color
+            claim = get_active_claim()
+            if claim and claim["agent"] != agent and agent != "human" and not _is_force(request):
+                eta = max(0, int(claim["ttl"] - (time.time() - claim["last_activity"])))
+                resp = jsonify({"ok": False, "error": "input locked by %s" % claim["agent"],
+                                "code": "AGENT_BUSY", "holder": claim["agent"],
+                                "intent": claim["intent"], "eta": eta})
+                return resp, 409
+            g.agent_color = agent_color(agent)
+            note_activity(agent, request.path)
+        except Exception:
+            pass
+
+
 @app.after_request
 def _note_agent_activity(resp):
     """Show the glow overlay only while an agent drives input (Claude Cowork style).
@@ -499,7 +524,7 @@ def _note_agent_activity(resp):
         if request.path.startswith(_ACTIVITY_PATH_PREFIXES):
             try:
                 from glow_border import note_activity
-                note_activity()
+                note_activity(color=getattr(g, "agent_color", None))
             except Exception:
                 pass
     return resp
@@ -926,6 +951,7 @@ from routes_reminders import register_routes as reg_reminders
 from routes_hud import register_routes as reg_hud
 from glow_border import register_routes as reg_glow
 from routes_teammate import register_routes as reg_teammate
+from routes_presence import register_routes as reg_presence
 from routes_idle import register_routes as reg_idle
 from routes_wsl import register_routes as reg_wsl
 from routes_gamepad import register_routes as reg_gamepad
@@ -1567,6 +1593,8 @@ reg_glow(app, state, require_auth)
 reg_teammate(app, state, require_auth)
 features["agent_guide"] = True
 features["intent_do"] = True
+reg_presence(app, state, require_auth)
+features["presence"] = True
 features["glow_border"] = True
 if TELEMETRY_AVAILABLE:
     app.register_blueprint(telem_bp)
