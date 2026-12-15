@@ -472,16 +472,27 @@ def _attach_rate_limit_headers(resp):
     return resp
 
 
+_ACTIVITY_PATH_PREFIXES = (
+    "/mouse",       # /mouse/click, /mouse/move, /mouse/drag, /mouse/scroll, /mouse/dblclick, /mouse/rclick, /mouse/click/focus, /mouse/click/smart
+    "/key",         # /key/type, /key/press
+    "/input/send",  # hotkey/type alias
+    "/chain",       # action sequence
+    "/act",         # generic single-action dispatcher
+    "/process",     # /process/start, /process/kill, /process/kill-tree, /process/priority
+    "/uia/click",   # /uia/click, /uia/click-hybrid
+)
+
+
 @app.after_request
 def _note_agent_activity(resp):
-    """Auto-show the glow overlay on mutating agent actions (Claude Cowork style).
+    """Show the glow overlay only while an agent drives input (Claude Cowork style).
 
-    Any POST/PUT/DELETE/PATCH to a control endpoint stamps activity and keeps the
-    glow visible; glow_border's watchdog hides it after idle_timeout of no action.
-    Excludes /glow/* itself and non-action mutating endpoints (healer/audit/metrics).
+    Narrowed to mutating input/control endpoints (mouse, key, process, chain/act,
+    UIA clicks). Read-only or non-input calls (OCR, screen, window/list,
+    clipboard, session, etc.) do NOT trigger the glow.
     """
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
-        if not request.path.startswith(("/glow", "/healer", "/audit", "/metrics", "/health")):
+        if request.path.startswith(_ACTIVITY_PATH_PREFIXES):
             try:
                 from glow_border import note_activity
                 note_activity()

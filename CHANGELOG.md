@@ -4,6 +4,16 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.43] - 2026-12-14
+
+### Changed
+
+- Narrowed the glow overlay auto-trigger from "all mutating calls" to an
+  allowlist of input-driving endpoints: `/mouse/*`, `/key/*`, `/input/send`,
+  `/chain`, `/act`, `/process/*`, and `/uia/click*`. Read-only/non-input calls
+  (OCR, screen, window/list, clipboard, session, etc.) no longer trigger the
+  glow. Idle watchdog behavior unchanged.
+
 ## [8.56.42] - 2026-12-14
 
 ### Added
