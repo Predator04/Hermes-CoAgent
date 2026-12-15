@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.41] - 2026-12-14
+
+### Changed
+
+- O4 batch 1: added `shared._capture_screen(region=None)` — canonical screen
+  capture (mss primary → monitors[1] fallback → PIL ImageGrab fallback → RGB,
+  optional crop; heavy imports deferred to call time). Migrated
+  `routes_finder._fresh_screenshot` and `routes_diff._capture_image` to delegate
+  to it. The remaining capture variants (cv2-output, DXCam, region/window-aware,
+  None-returning `diff_capture`) are intentionally left distinct.
+
 ## [8.56.40] - 2026-12-14
 
 ### Changed

@@ -10,7 +10,8 @@ from pathlib import Path
 
 from flask import Blueprint, jsonify, request, send_file
 
-from shared import COAGENT_DIR, _console, _json_body
+from shared import COAGENT_DIR, _console, _json_body, _capture_screen
+
 
 
 DIFFS_DIR = COAGENT_DIR / "diffs"
@@ -30,36 +31,7 @@ _ID_RE = re.compile(r"^[0-9]{8}_[0-9]{6}_[0-9a-f]{8}$")
 
 
 def _capture_image():
-    import mss as _mss_mod
-    from PIL import Image as _PILImage
-
-    image = None
-    try:
-        with _mss_mod.mss() as _sct:
-            _mon = _sct.monitors[0]
-            _sct_img = _sct.grab(_mon)
-            image = _PILImage.frombytes("RGB", _sct_img.size, _sct_img.rgb)
-    except TypeError:
-        try:
-            with _mss_mod.mss() as _sct:
-                _mon = _sct.monitors[1] if len(_sct.monitors) > 1 else _sct.monitors[0]
-                _sct_img = _sct.grab(_mon)
-                image = _PILImage.frombytes("RGB", _sct_img.size, _sct_img.rgb)
-        except Exception:
-            pass
-    except Exception:
-        pass
-    if image is None:
-        try:
-            from PIL import ImageGrab
-            image = ImageGrab.grab()
-        except Exception:
-            pass
-    if image is None:
-        raise RuntimeError("All screenshot capture methods failed")
-    return image.convert("RGB")
-
-
+    return _capture_screen()
 def _same_size(base, current):
     if base.size == current.size:
         return base, current

@@ -680,6 +680,44 @@ def _clamp_int(value, default, minimum, maximum):
     return max(minimum, min(maximum, parsed))
 
 
+def _capture_screen(region=None):
+    """Grab the screen as a PIL RGB image: mss primary, ImageGrab fallback.
+
+    ``region`` is an optional (x, y, w, h) crop applied after capture.
+    Raises RuntimeError if every capture method fails. Heavy imports (mss, PIL)
+    are deferred to call time so they don't slow startup.
+    """
+    import mss as _mss
+    from PIL import Image, ImageGrab
+    image = None
+    try:
+        with _mss.mss() as _sct:
+            _shot = _sct.grab(_sct.monitors[0])
+            image = Image.frombytes("RGB", _shot.size, _shot.rgb)
+    except Exception:
+        image = None
+    if image is None:
+        try:
+            with _mss.mss() as _sct:
+                _mon = _sct.monitors[1] if len(_sct.monitors) > 1 else _sct.monitors[0]
+                _shot = _sct.grab(_mon)
+                image = Image.frombytes("RGB", _shot.size, _shot.rgb)
+        except Exception:
+            image = None
+    if image is None:
+        try:
+            image = ImageGrab.grab()
+        except Exception:
+            image = None
+    if image is None:
+        raise RuntimeError("All screenshot capture methods failed")
+    image = image.convert("RGB")
+    if region:
+        x, y, w, h = region
+        image = image.crop((x, y, x + w, y + h))
+    return image
+
+
 def _missing_field(payload_or_name, field=None):
     if field is not None:
         payload = payload_or_name if isinstance(payload_or_name, dict) else {}

@@ -11,7 +11,8 @@ from difflib import SequenceMatcher
 
 from flask import Blueprint, jsonify, request
 
-from shared import _self_port, COAGENT_DIR, _console, _json_body
+from shared import _self_port, COAGENT_DIR, _console, _json_body, _capture_screen
+
 
 
 STOP_WORDS = {
@@ -104,25 +105,7 @@ def _decode_screenshot(screenshot):
 
 
 def _fresh_screenshot():
-    import mss as _mss_mod
-    from PIL import Image as _PILImage
-
-    try:
-        with _mss_mod.mss() as _sct:
-            _mon = _sct.monitors[0]
-            _sct_img = _sct.grab(_mon)
-            return _PILImage.frombytes("RGB", _sct_img.size, _sct_img.rgb).convert("RGB")
-    except Exception:
-        try:
-            with _mss_mod.mss() as _sct:
-                _mon = _sct.monitors[1] if len(_sct.monitors) > 1 else _sct.monitors[0]
-                _sct_img = _sct.grab(_mon)
-                return _PILImage.frombytes("RGB", _sct_img.size, _sct_img.rgb).convert("RGB")
-        except Exception:
-            from PIL import ImageGrab
-            return ImageGrab.grab().convert("RGB")
-
-
+    return _capture_screen()
 def _candidate_from_ocr_match(match):
     if not isinstance(match, dict) or match.get("error"):
         return None
