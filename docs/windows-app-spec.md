@@ -109,6 +109,23 @@ theme). Presence auto-releases on quit.
 **Accept:** quit from tray cleanly releases presence; a newer release is detected and applied
 with one click; settings persist across restarts.
 
+### Piece 6 — Webcam vision (privacy-first)
+Echo sees through the operator's webcam on demand, with the operator in full control.
+- **Capture:** grab a frame from the local webcam (Lenovo FHD via Media Foundation or
+  ffmpeg dshow) and send it to Echo's vision backend. Frames are transient — never written
+  to disk by default.
+- **Consent (the operator owns on/off):** a dedicated toggle that DEFAULTS OFF on every app
+  launch. One click turns it off, which immediately stops capture and drops any in-flight
+  frame. No capture ever happens without an explicit opt-in.
+- **Indicator:** while the webcam is live, an always-visible on-screen indicator (pulsing
+  colored dot + tray-icon state) shows "webcam is on". There is no capture without the
+  indicator visible.
+- **Privacy:** frames go only to Echo's backend; no recording, no persistence, no
+  background capture while minimized. A "save snapshot" is a separate explicit action.
+**Accept:** webcam OFF by default; enabling shows the indicator and delivers a frame to
+Echo; disabling instantly stops capture + hides the indicator; quitting the app stops
+capture. Re-launching resets the toggle to OFF.
+
 ---
 
 ## 5. Cross-cutting
