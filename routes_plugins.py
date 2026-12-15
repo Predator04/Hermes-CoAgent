@@ -23,12 +23,7 @@ class PluginSecurityError(RuntimeError):
     pass
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _safe_name(name):
     if not isinstance(name, str):
         raise ValueError("plugin name must be a valid Python module filename")

@@ -49,12 +49,7 @@ _DEPLOY_STATE = {
 
 # ── helpers ──────────────────────────────────────────────────────
 
-def _error(message: str, status: int = 400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _log(msg: str):
     ts = time.strftime("%H:%M:%S")
     with _DEPLOY_LOCK:

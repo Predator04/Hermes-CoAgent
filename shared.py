@@ -627,6 +627,13 @@ def _sanitize_cmd(cmd_str):
     return args
 
 
+def _error(message, status=400, **extra):
+    """Return a standard error envelope tuple: (jsonify({"error": msg, ...extra}), status)."""
+    payload = {"error": message}
+    payload.update(extra)
+    return jsonify(payload), status
+
+
 def _missing_field(payload_or_name, field=None):
     if field is not None:
         payload = payload_or_name if isinstance(payload_or_name, dict) else {}

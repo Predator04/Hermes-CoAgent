@@ -19,11 +19,7 @@ _MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}$")
 _CORRUPT = object()
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
+from shared import _error
 def _machines_busy():
     return _error("Wake-on-LAN machine file is busy", 409)
 

@@ -26,12 +26,7 @@ CREDENTIALS_FILE = COAGENT_DIR / "google_credentials.json"
 TOKEN_FILE = COAGENT_DIR / "google_token.json"
 
 
-def _error(message: str, status: int = 400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _not_configured(detail=None):
     payload = {
         "error": "Google Workspace not configured",

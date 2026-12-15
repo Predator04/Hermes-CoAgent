@@ -43,12 +43,7 @@ def _safe_timeout(val, default=30, max_val=300):
     return max(1, min(t, max_val))
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _adb_base(data):
     args = ["adb"]
     serial = data.get("serial") or data.get("device")

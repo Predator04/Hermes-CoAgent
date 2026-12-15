@@ -68,12 +68,7 @@ def _json_payload() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _error(message: str, status: int = 400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _get_text(data: dict):
     text = data.get("text", "")
     if not isinstance(text, str):

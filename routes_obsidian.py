@@ -28,12 +28,7 @@ def _vault():
     return Path(os.environ.get("OBSIDIAN_VAULT", DEFAULT_VAULT)).expanduser().resolve()
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _inside_vault(path):
     vault = _vault()
     try:

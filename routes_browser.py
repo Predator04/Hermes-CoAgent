@@ -30,12 +30,7 @@ _CONTEXT = None
 _PAGE = None
 
 
-def _error(message: str, status: int = 400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _auth_blueprint(bp, require_auth):
     for endpoint, view_func in list(bp.view_functions.items()):
         if getattr(view_func, "_hermes_auth_wrapped", False):

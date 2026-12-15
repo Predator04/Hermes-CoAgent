@@ -42,12 +42,7 @@ def _json_payload():
     return data if isinstance(data, dict) else {}
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _validate_image_base64(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("image_base64 is required")

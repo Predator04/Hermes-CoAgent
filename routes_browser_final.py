@@ -40,12 +40,7 @@ def _load_playwright():
             )
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _navigation_url_error(url, allow_blank=False):
     if allow_blank and url == "about:blank":
         return None

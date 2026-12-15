@@ -92,12 +92,7 @@ def _call(method, path, body=None, timeout=90):
         }, "application/json"
 
 
-def _error(message, status=400, **extra):
-    payload = {"error": message}
-    payload.update(extra)
-    return jsonify(payload), status
-
-
+from shared import _error
 def _uid(data):
     user = (data or {}).get("user_id") or (data or {}).get("userId")
     return str(user or _DEFAULT_USER)

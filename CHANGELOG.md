@@ -4,6 +4,19 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.37] - 2026-12-14
+
+### Changed
+
+- O3 dedupe batch 1: consolidated 16 behaviorally-identical `_error` helper
+  definitions (spread across routes_agent, routes_browser, routes_browser_final,
+  routes_bypass, routes_camofox, routes_config, routes_deploy, routes_deps,
+  routes_google, routes_obsidian, routes_omniparser, routes_phone, routes_plugins,
+  routes_stealth_browser, routes_toast, routes_wol) into one `shared._error`.
+  Each module's local `def _error` now imports the shared helper; behavior is
+  unchanged. Left routes_annotate's distinct `_error` (standard-envelope shape)
+  untouched.
+
 ## [8.56.36] - 2026-12-14
 
 ### Changed
