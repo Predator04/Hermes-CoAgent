@@ -4,6 +4,19 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.49] - 2026-12-14
+
+### Added
+
+- Command runner: `POST /run {command, timeout, cwd}` with a safe default
+  allowlist (dir/echo/ipconfig/whoami/...) overridable via `run_allowlist.json`;
+  non-allowlisted commands require `approve:true` (403 APPROVAL_REQUIRED
+  otherwise); bounded output. `GET /run/allowlist`. Added `command_runner`
+  capability flag.
+- Wired typed events into the EXISTING `/events` SSE stream (which already
+  existed in routes_media via `shared.sse_broadcast`): presence claim/release
+  and command_finished now broadcast, so agents can react instead of poll.
+
 ## [8.56.48] - 2026-12-14
 
 ### Fixed

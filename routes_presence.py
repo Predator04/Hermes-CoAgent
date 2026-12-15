@@ -10,7 +10,7 @@ import time
 
 from flask import Blueprint, jsonify, request
 
-from shared import _json_body
+from shared import _json_body, sse_broadcast
 
 presence_bp = Blueprint("presence", __name__)
 
@@ -60,7 +60,9 @@ def claim(agent, intent="", ttl=60):
         _PRESENCE["claim"] = {"agent": agent, "intent": str(intent)[:200], "ttl": ttl,
                               "claimed_at": now, "last_activity": now}
         _PRESENCE["agents"].setdefault(agent, {"last_action": None, "last_action_ts": None})
-        return dict(_PRESENCE["claim"])
+        c = dict(_PRESENCE["claim"])
+    sse_broadcast("presence_claim", {"agent": agent, "intent": str(intent)[:200], "ttl": ttl})
+    return c
 
 
 def release(agent=None):
@@ -70,7 +72,9 @@ def release(agent=None):
             return {"released": False, "holder": _PRESENCE.get("holder")}
         _PRESENCE["holder"] = None
         _PRESENCE["claim"] = None
-        return {"released": True}
+        result = {"released": True}
+    sse_broadcast("presence_release", {"agent": (agent or "").lower()})
+    return result
 
 
 def note_activity(agent, path):
