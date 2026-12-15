@@ -40,3 +40,6 @@ traces/
 skills/
 recordings/
 glow_config.json
+
+# Screenshot diff artifacts (runtime captures from /diff/capture, /diff/compare)
+diffs/

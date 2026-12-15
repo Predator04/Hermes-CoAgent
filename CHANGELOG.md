@@ -4,6 +4,20 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.35] - 2026-12-14
+
+### Added
+
+- Centralized legacy error-envelope normalizer: an `after_request` hook now
+  guarantees every JSON error response (status >= 400) carries the standard
+  `{ok:false, error, code, http}` shape. Legacy handlers that return
+  `jsonify({"error": ...})` directly are auto-normalized — `code` is derived
+  from a slugified error message (fallback `HTTP_<status>`), `http` mirrors the
+  status, a bare `message` key is renamed to `error`, and `ok:false` is
+  prepended. Success bodies, non-JSON responses, and already-standard envelopes
+  are left untouched. This sweeps ~600 hand-rolled error sites in one place
+  instead of editing each call site.
+
 ## [8.56.34] - 2026-12-14
 
 ### Added

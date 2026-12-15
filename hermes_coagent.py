@@ -21,6 +21,7 @@ LAUNCH:
   python hermes_coagent.py --allow-external   # Bind 0.0.0.0 (requires --secure)
 """
 import sys, os, subprocess, threading, time, traceback
+import re
 import contextlib
 import json
 import uuid
@@ -408,6 +409,54 @@ def _attach_request_id(resp):
                 resp.set_data(json.dumps(data))
         except Exception:
             pass
+    return resp
+
+
+def _derive_error_code(message, status):
+    """Stable machine code for a legacy error body: slugified message, or HTTP_<status>."""
+    if not isinstance(message, str) or not message.strip():
+        return f"HTTP_{status}"
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", message).strip("_").upper()
+    if len(slug) > 48:
+        slug = slug[:48].rstrip("_")
+    return slug or f"HTTP_{status}"
+
+
+@app.after_request
+def _normalize_error_envelope(resp):
+    """Guarantee the standard error envelope on every JSON error response.
+
+    Legacy route handlers return `jsonify({"error": ...}), 4xx` directly,
+    bypassing the global error handlers, so those bodies lack code/http/ok.
+    This hook fills the missing fields (and normalizes a bare "message" key to
+    "error") without touching success bodies, non-JSON responses, or bodies
+    that already carry the standard envelope — so clients can always rely on
+    {ok:false, error, code, http} for status >= 400.
+    """
+    if resp.status_code < 400 or resp.mimetype != "application/json":
+        return resp
+    try:
+        data = json.loads(resp.get_data(as_text=True))
+    except Exception:
+        return resp
+    if not isinstance(data, dict) or ("error" not in data and "message" not in data):
+        return resp
+    changed = False
+    err = data.get("error", data.get("message"))
+    if "code" not in data:
+        data["code"] = _derive_error_code(err, resp.status_code)
+        changed = True
+    if "http" not in data:
+        data["http"] = resp.status_code
+        changed = True
+    if "error" not in data and "message" in data:
+        data["error"] = data.pop("message")
+        changed = True
+    if "ok" not in data:
+        data = {"ok": False, **data}
+        changed = True
+    if changed:
+        resp.set_data(json.dumps(data))
     return resp
 
 
