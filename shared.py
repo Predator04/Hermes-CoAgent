@@ -502,9 +502,18 @@ def acquire_single_instance_lock(port=SERVER_PORT, bind_host="127.0.0.1"):
             return False
 
         if is_coagent_server_running(port):
-            _console(f"CoAgent already running on port {port}")
-            release_single_instance_lock()
-            return False
+            # A restart handoff can leave the old process alive for a moment
+            # (the healer spawns the new process, THEN os._exits the old one).
+            # Retry briefly so the new process wins the race instead of bailing.
+            import time as _t
+            for _attempt in range(6):
+                _t.sleep(0.5)
+                if not is_coagent_server_running(port):
+                    break
+            else:
+                _console(f"CoAgent already running on port {port}")
+                release_single_instance_lock()
+                return False
 
         if not _can_bind_port(port, bind_host):
             if is_coagent_server_running(port):

@@ -4,6 +4,15 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.46] - 2026-12-14
+
+### Fixed
+
+- Restart handoff race: `acquire_single_instance_lock` now retries the
+  "already running" port check for ~3s (0.5s backoff) before conceding, so the
+  healer's spawn-then-exit restart no longer loses the race against the old
+  process's still-bound port. `_spawn_restart` also logs the new process PID.
+
 ## [8.56.45] - 2026-12-14
 
 ### Added

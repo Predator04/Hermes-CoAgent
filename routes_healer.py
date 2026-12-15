@@ -334,9 +334,10 @@ def _spawn_restart(reason):
         if os.name == "nt":
             kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         try:
-            subprocess.Popen(args, **kwargs)
+            _proc = subprocess.Popen(args, **kwargs)
             _log_action("restart_spawned", "critical", {
                 "reason": reason,
+                "new_pid": _proc.pid,
                 "args": [_redact_secret(a) for a in args],
             })
         except Exception as exc:
