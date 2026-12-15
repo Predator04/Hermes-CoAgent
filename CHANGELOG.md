@@ -4,6 +4,14 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.59] - 2026-12-14
+
+### Changed
+
+- `/kb` guide extended with narrator + ghost golden paths (narrate, narrator_state,
+  narrator_interrupt, ghost_move, ghost_intent, ghost_state) plus pitfalls for the
+  SSE event stream and the presence-gated ghost dimming.
+
 ## [8.56.58] - 2026-12-14
 
 ### Added
