@@ -161,6 +161,8 @@ def register_routes(app, state, require_auth):
             "health_score",
             "glow_overlay",
             "file_ops",
+            "agent_guide",
+            "intent_do",
             "capabilities_compact",
             "chain_actions",
             "screen_params",

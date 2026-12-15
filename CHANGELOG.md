@@ -4,6 +4,20 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.45] - 2026-12-14
+
+### Added
+
+- Agent guide (`/agent/guide` and `/kb`): machine-readable golden paths +
+  latency rules + pitfalls, versioned, so a fresh agent gets proficiency in one
+  call instead of crawling the route map.
+- Intent dispatcher (`/do`): maps common intents (`create_folder`, `write_file`,
+  `read_file`, `list_dir`, `move_file`, `copy_file`, `trash_file`, `undo`,
+  `click`, `type_text`, `press_keys`, `launch_app`) to the safe underlying
+  endpoint over loopback (so all auth/guards/rate-limit apply), with `dry_run`
+  passthrough and an `X-Dispatched-To` header. `GET /do/intents` lists them.
+  Added `agent_guide` and `intent_do` capability flags.
+
 ## [8.56.44] - 2026-12-14
 
 ### Added
