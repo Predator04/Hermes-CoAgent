@@ -925,7 +925,6 @@ def sse_pack(event_type, data=None, event_id=None, retry=None):
 def sse_stream_response(generator, headers=None):
     stream_headers = {
         "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
         "X-Accel-Buffering": "no",
     }
     if headers:

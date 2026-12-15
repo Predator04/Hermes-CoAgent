@@ -4,6 +4,15 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.51] - 2026-12-14
+
+### Fixed
+
+- SSE `/events` 500 under waitress: `sse_stream_response` set the hop-by-hop
+  `Connection: keep-alive` header, which PEP 3333 forbids a WSGI app from
+  setting — waitress raised `AssertionError`, turning the stream into a 500.
+  Removed the header; the endpoint now streams under the production server.
+
 ## [8.56.50] - 2026-12-14
 
 ### Fixed
