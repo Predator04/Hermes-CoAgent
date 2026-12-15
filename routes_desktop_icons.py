@@ -127,16 +127,7 @@ _MAX_NAME_LEN = 64
 _MAX_TEXT_LEN = 260  # UTF-16 code units, generous for a file/icon name
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (desktop icon layout unavailable)"}
-    if detail:
-        payload["detail"] = str(detail)[:300]
-    return jsonify(payload), 501
-
-
-# ---------------------------------------------------------------------------
-# Persistence
-# ---------------------------------------------------------------------------
+from shared import _windows_only
 def _load_profiles():
     if not _DESKTOP_ICONS_FILE.exists():
         return {}
@@ -380,7 +371,7 @@ def register_routes(app, state=None, require_auth=None):
     @require_auth
     def desktop_icons_save():
         if os.name != "nt":
-            return _windows_only("not Windows")
+            return _windows_only("not Windows", what="desktop icon layout")
         payload = _json_body()
         name = _name_from(payload)
         if not _valid_name(name):
@@ -414,7 +405,7 @@ def register_routes(app, state=None, require_auth=None):
     @require_auth
     def desktop_icons_restore():
         if os.name != "nt":
-            return _windows_only("not Windows")
+            return _windows_only("not Windows", what="desktop icon layout")
         payload = _json_body()
         name = _name_from(payload)
         if not _valid_name(name):

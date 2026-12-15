@@ -32,13 +32,7 @@ _VM_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,127}$")
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (Hyper-V unavailable)"}
-    if detail:
-        payload["detail"] = detail[:300]
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _valid_vm_name(name):
     return isinstance(name, str) and bool(_VM_NAME_RE.fullmatch(name))
 
@@ -112,7 +106,7 @@ def register_routes(app, state, require_auth):
     def route_vm_list():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         script = (
             "Get-VM | Select-Object Name,State,Generation,Status,"
             "@{n='ProcessorCount';e={$_.ProcessorCount}},"
@@ -138,7 +132,7 @@ def register_routes(app, state, require_auth):
     def route_vm_status():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -157,7 +151,7 @@ def register_routes(app, state, require_auth):
     def route_vm_start():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -173,7 +167,7 @@ def register_routes(app, state, require_auth):
     def route_vm_stop():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -189,7 +183,7 @@ def register_routes(app, state, require_auth):
     def route_vm_shutdown():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -205,7 +199,7 @@ def register_routes(app, state, require_auth):
     def route_vm_save():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -221,7 +215,7 @@ def register_routes(app, state, require_auth):
     def route_vm_pause():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -237,7 +231,7 @@ def register_routes(app, state, require_auth):
     def route_vm_resume():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -253,7 +247,7 @@ def register_routes(app, state, require_auth):
     def route_vm_checkpoint():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -280,7 +274,7 @@ def register_routes(app, state, require_auth):
     def route_vm_restore():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):
@@ -302,7 +296,7 @@ def register_routes(app, state, require_auth):
     def route_vm_checkpoints():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         name = None
         if request.method == "POST":
             body = _json_body()
@@ -335,7 +329,7 @@ def register_routes(app, state, require_auth):
     def route_vm_checkpoint_remove():
         ok, err = _hyperv_available()
         if not ok:
-            return _windows_only(err)
+            return _windows_only(err, what="Hyper-V")
         body = _json_body()
         name = body.get("name") or body.get("vm")
         if not _valid_vm_name(name):

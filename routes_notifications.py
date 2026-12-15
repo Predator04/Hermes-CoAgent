@@ -70,13 +70,7 @@ _POLLER_STARTED = False
 _POLLER_LOCK = threading.Lock()
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (UserNotificationListener unavailable)"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _winrt_available():
     return os.name == "nt" and UserNotificationListener is not None
 
@@ -369,7 +363,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_notify_list():
         if not _winrt_available():
-            return _windows_only(_WINSDK_IMPORT_ERROR)
+            return _windows_only(_WINSDK_IMPORT_ERROR, what="UserNotificationListener")
 
         body = _json_body()
         refresh = True
@@ -410,7 +404,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_notify_subscribe():
         if not _winrt_available():
-            return _windows_only(_WINSDK_IMPORT_ERROR)
+            return _windows_only(_WINSDK_IMPORT_ERROR, what="UserNotificationListener")
 
         body = _json_body()
         if not isinstance(body, dict):
@@ -453,7 +447,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_notify_unsubscribe():
         if not _winrt_available():
-            return _windows_only(_WINSDK_IMPORT_ERROR)
+            return _windows_only(_WINSDK_IMPORT_ERROR, what="UserNotificationListener")
 
         body = _json_body()
         if not isinstance(body, dict):

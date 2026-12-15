@@ -35,10 +35,7 @@ _PRINTER_NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-()#+&]{1,128}$")
 _JOB_ID_RE = re.compile(r"^\d{1,10}$")
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_powershell():
     return (
         shutil.which("powershell")

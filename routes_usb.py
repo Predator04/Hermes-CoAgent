@@ -35,10 +35,7 @@ _MONITOR_LOCK = threading.Lock()
 _MONITOR_STATE = {"snapshot": None, "ts": 0.0}
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_powershell():
     return (
         shutil.which("powershell")

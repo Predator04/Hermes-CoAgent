@@ -93,10 +93,7 @@ if _HAS_CTYPES and wintypes is not None:
         _HAS_CTYPES = False
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _coerce_xy(obj):
     if not isinstance(obj, dict):
         return None

@@ -78,13 +78,7 @@ def _utf8_safe_cut(buf, n):
     return cut
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (ConPTY unavailable)"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _pty_available():
     return os.name == "nt" and _PtyProcess is not None
 
@@ -259,7 +253,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_term_start():
         if not _pty_available():
-            return _windows_only(_PTY_IMPORT_ERROR)
+            return _windows_only(_PTY_IMPORT_ERROR, what="ConPTY")
 
         body = _json_body()
         if not isinstance(body, dict):
@@ -352,7 +346,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_term_write():
         if not _pty_available():
-            return _windows_only(_PTY_IMPORT_ERROR)
+            return _windows_only(_PTY_IMPORT_ERROR, what="ConPTY")
 
         body = _json_body()
         if not isinstance(body, dict):
@@ -410,7 +404,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_term_read():
         if not _pty_available():
-            return _windows_only(_PTY_IMPORT_ERROR)
+            return _windows_only(_PTY_IMPORT_ERROR, what="ConPTY")
 
         body = _json_body()
         if not isinstance(body, dict):
@@ -458,7 +452,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_term_close():
         if not _pty_available():
-            return _windows_only(_PTY_IMPORT_ERROR)
+            return _windows_only(_PTY_IMPORT_ERROR, what="ConPTY")
 
         body = _json_body()
         if not isinstance(body, dict):

@@ -55,13 +55,7 @@ _VK_L = 0x4C
 _DIALOG_TITLE_HINTS = ("open", "save as", "save", "select")
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (file dialog backend unavailable)"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _backend_available():
     return bool(_HAS_CTYPES)
 
@@ -311,7 +305,7 @@ def _resolve_path(body):
 def _run_dialog(body, action):
     """Common driver for choose/save/set-path. Returns a Flask response."""
     if not _backend_available():
-        return _windows_only("ctypes windll unavailable")
+        return _windows_only("ctypes windll unavailable", what="file dialog backend")
 
     if not isinstance(body, dict):
         body = {}

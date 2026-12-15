@@ -60,10 +60,7 @@ _POLLERS_LOCK = threading.Lock()
 _POLLERS = {}           # poll_key -> {"thread": Thread, "stop": Event}
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_powershell():
     return (
         shutil.which("powershell")

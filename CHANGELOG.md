@@ -4,6 +4,19 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.38] - 2026-12-14
+
+### Changed
+
+- O3 dedupe batch 2: consolidated 22 `_windows_only` helpers into one
+  parameterized `shared._windows_only(detail=None, what=None)`. The 11 distinct
+  subsystem messages are preserved via the `what` argument ("clipboard backend",
+  "input backend", "ConPTY", "desktop icon layout", "file dialog backend",
+  "UserNotificationListener", "Credential Manager", "Hyper-V", "WSL"); call sites
+  pass `what=` so clients still see which subsystem is Windows-only. `detail` is
+  now uniformly `str(detail)[:300]` (was inconsistently raw/truncated across
+  variants). 12 generic no-arg variants collapsed to the no-`what` default.
+
 ## [8.56.37] - 2026-12-14
 
 ### Changed

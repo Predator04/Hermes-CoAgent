@@ -66,13 +66,7 @@ _POLLER_LOCK = threading.Lock()
 _LAST_HASH = None
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (clipboard backend unavailable)"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _backend_available():
     return os.name == "nt" and _CLIPBOARD_BACKEND is not None
 
@@ -352,7 +346,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_clipboard_history():
         if not _backend_available():
-            return _windows_only(_CLIPBOARD_IMPORT_ERROR)
+            return _windows_only(_CLIPBOARD_IMPORT_ERROR, what="clipboard backend")
 
         _ensure_poller()
 
@@ -385,7 +379,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_clipboard_history_get():
         if not _backend_available():
-            return _windows_only(_CLIPBOARD_IMPORT_ERROR)
+            return _windows_only(_CLIPBOARD_IMPORT_ERROR, what="clipboard backend")
 
         _ensure_poller()
         try:
@@ -414,7 +408,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_clipboard_history_set():
         if not _backend_available():
-            return _windows_only(_CLIPBOARD_IMPORT_ERROR)
+            return _windows_only(_CLIPBOARD_IMPORT_ERROR, what="clipboard backend")
 
         body = _json_body()
         if not isinstance(body, dict):
@@ -455,7 +449,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_clipboard_pin():
         if not _backend_available():
-            return _windows_only(_CLIPBOARD_IMPORT_ERROR)
+            return _windows_only(_CLIPBOARD_IMPORT_ERROR, what="clipboard backend")
 
         body = _json_body()
         if not isinstance(body, dict):

@@ -108,14 +108,7 @@ def _cred_api():
     return _CRED_API_CACHE
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint (Credential Manager unavailable)"}), 501
-
-
-# ---------------------------------------------------------------------------
-# Credential operations
-# ---------------------------------------------------------------------------
-
+from shared import _windows_only
 def _enumerate_impl(advapi32):
     import ctypes
     from ctypes import wintypes
@@ -222,10 +215,10 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_vault_list():
         if not _WINDOWS:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         advapi32, _, _ = _cred_api()
         if advapi32 is None:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         entries = _enumerate_impl(advapi32)
         if entries is None:
             return jsonify({"error": "CredEnumerateW failed"}), 500
@@ -235,10 +228,10 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_vault_get():
         if not _WINDOWS:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         advapi32, CREDENTIAL, _ = _cred_api()
         if advapi32 is None:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         d = _json_body()
         raw = d.get("target") if isinstance(d, dict) else None
         target = raw.strip() if isinstance(raw, str) else ""
@@ -253,10 +246,10 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_vault_set():
         if not _WINDOWS:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         advapi32, CREDENTIAL, _ = _cred_api()
         if advapi32 is None:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         d = _json_body()
         if not isinstance(d, dict):
             d = {}
@@ -283,10 +276,10 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_vault_delete():
         if not _WINDOWS:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         advapi32, _, _ = _cred_api()
         if advapi32 is None:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         d = _json_body()
         raw = d.get("target") if isinstance(d, dict) else None
         target = raw.strip() if isinstance(raw, str) else ""
@@ -309,10 +302,10 @@ def register_routes(app, state, require_auth):
         transits the REST API or the agent/LLM context.
         """
         if not _WINDOWS:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         advapi32, CREDENTIAL, _ = _cred_api()
         if advapi32 is None:
-            return _windows_only()
+            return _windows_only(what="Credential Manager")
         d = _json_body()
         if not isinstance(d, dict):
             d = {}

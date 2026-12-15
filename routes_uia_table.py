@@ -40,10 +40,7 @@ def _get_uia_engine():
     return ue
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _norm_ct(value):
     """Normalize a control_type string to its short lower-case suffix."""
     text = str(value or "").strip().lower()

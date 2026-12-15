@@ -58,13 +58,7 @@ _DEFAULT_TIMEOUT = 15
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _find_powershell():
     return (
         shutil.which("pwsh")

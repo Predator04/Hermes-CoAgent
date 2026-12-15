@@ -54,10 +54,7 @@ _URL_SCHEMES = {"http", "https", "mailto", "ftp", "ftps", "file", "steam", "spot
 _EXE_SUFFIXES = (".exe", ".bat", ".cmd", ".com")
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _is_url(value):
     if not isinstance(value, str):
         return False

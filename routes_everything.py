@@ -42,10 +42,7 @@ _MAX_LIMIT = 5000
 _BAD_QUERY_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_es():
     """Return absolute path to es.exe or None."""
     hit = shutil.which("es") or shutil.which("es.exe")

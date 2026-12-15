@@ -40,10 +40,7 @@ _TASK_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-\\/ ]{1,512}$")
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_exe(name):
     hit = shutil.which(name) or shutil.which(f"{name}.exe")
     if hit:

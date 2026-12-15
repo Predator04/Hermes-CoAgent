@@ -634,6 +634,21 @@ def _error(message, status=400, **extra):
     return jsonify(payload), status
 
 
+def _windows_only(detail=None, what=None):
+    """Return a 501 for endpoints that only work on Windows.
+
+    ``what`` names the unavailable subsystem ("clipboard backend", "ConPTY",
+    "Hyper-V", ...) and is embedded in the message so clients know WHY the
+    endpoint is Windows-only. ``detail`` is appended (truncated to 300 chars)
+    when truthy. Call with no args for the generic "Windows-only endpoint".
+    """
+    base = "Windows-only endpoint" + (f" ({what} unavailable)" if what else "")
+    payload = {"error": base}
+    if detail:
+        payload["detail"] = str(detail)[:300]
+    return jsonify(payload), 501
+
+
 def _missing_field(payload_or_name, field=None):
     if field is not None:
         payload = payload_or_name if isinstance(payload_or_name, dict) else {}

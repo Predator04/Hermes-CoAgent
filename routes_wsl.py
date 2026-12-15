@@ -32,13 +32,7 @@ _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _MAX_OUTPUT = 200_000  # cap captured stdout/stderr per run
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (WSL unavailable)"}
-    if detail:
-        payload["detail"] = str(detail)[:300]
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _run(args, timeout=60, encoding=None):
     """Run a subprocess list. Returns (rc, stdout, stderr).
 
@@ -132,7 +126,7 @@ def register_routes(app, state=None, require_auth=None):
     def wsl_distros():
         ok, detail = _wsl_available()
         if not ok:
-            return _windows_only(detail)
+            return _windows_only(detail, what="WSL")
         rc, out, err = _run(["wsl.exe", "--list", "--verbose"], timeout=30, encoding="utf-16")
         if rc != 0:
             return jsonify({"error": "Failed to list WSL distros", "detail": (err or out).strip()}), 500
@@ -143,7 +137,7 @@ def register_routes(app, state=None, require_auth=None):
     def wsl_run():
         ok, detail = _wsl_available()
         if not ok:
-            return _windows_only(detail)
+            return _windows_only(detail, what="WSL")
         payload = _json_body()
         command = payload.get("command")
         if not isinstance(command, str) or not command.strip():
@@ -172,7 +166,7 @@ def register_routes(app, state=None, require_auth=None):
     def wsl_start():
         ok, detail = _wsl_available()
         if not ok:
-            return _windows_only(detail)
+            return _windows_only(detail, what="WSL")
         payload = _json_body()
         distro = _resolve_distro(payload)
         if isinstance(distro, tuple):
@@ -189,7 +183,7 @@ def register_routes(app, state=None, require_auth=None):
     def wsl_shutdown():
         ok, detail = _wsl_available()
         if not ok:
-            return _windows_only(detail)
+            return _windows_only(detail, what="WSL")
         payload = _json_body()
         distro = (payload or {}).get("distro")
         if distro in (None, ""):
@@ -205,7 +199,7 @@ def register_routes(app, state=None, require_auth=None):
     def wsl_ports():
         ok, detail = _wsl_available()
         if not ok:
-            return _windows_only(detail)
+            return _windows_only(detail, what="WSL")
         distro = request.args.get("distro") or ""
         if distro and not _valid_distro(distro):
             return _missing_field("distro")

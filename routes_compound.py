@@ -91,13 +91,7 @@ for _i in range(1, 13):
     _VK_MAP[f"f{_i}"] = 0x6F + _i
 
 
-def _windows_only(detail=None):
-    payload = {"error": "Windows-only endpoint (input backend unavailable)"}
-    if detail:
-        payload["detail"] = detail
-    return jsonify(payload), 501
-
-
+from shared import _windows_only
 def _backend_available():
     return bool(_HAS_CTYPES)
 
@@ -280,7 +274,7 @@ def register_routes(app, state, require_auth):
     @require_auth
     def route_actions_compound():
         if not _backend_available():
-            return _windows_only("ctypes windll unavailable")
+            return _windows_only("ctypes windll unavailable", what="input backend")
 
         body = _json_body()
         if not isinstance(body, dict):

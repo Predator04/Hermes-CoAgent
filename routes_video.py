@@ -60,10 +60,7 @@ _ANSI_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
 _MAX_STDERR_LINES = 200
 
 
-def _windows_only():
-    return jsonify({"error": "Windows-only endpoint"}), 501
-
-
+from shared import _windows_only
 def _find_ffmpeg():
     return shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
 
