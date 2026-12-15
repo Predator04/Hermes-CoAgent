@@ -1,6 +1,6 @@
 """Live Narrator — agent-says-what-it's-doing API + on-screen bubble.
 
-Pieces 1-2 of the narrator spec (docs/narrator-spec.md):
+Pieces 1-5 of the narrator spec (docs/narrator-spec.md):
 
   Piece 1 — Narration API + queue
     POST /narrate {agent, what, why}         push entry + SSE "narration"
@@ -11,6 +11,20 @@ Pieces 1-2 of the narrator spec (docs/narrator-spec.md):
     POST /narrate/show {agent, what, why}    start/refresh the bubble
     POST /narrate/hide                       destroy the bubble
     GET  /narrate/bubble                     {visible, text, agent}
+
+  Piece 3 — Voice TTS (reuses routes_voice._speak_text)
+    POST /narrate/speak {text, voice?}       speak now (graceful silent fallback)
+    POST /narrate/mute                       suppress voice
+    POST /narrate/unmute                     restore voice
+
+  Piece 4 — Interrupt / redirect
+    POST /narrate/interrupt {reason?}        cooperative-cancel flag + SSE
+    POST /narrate/redirect {instruction}     stash new instruction + SSE
+    GET  /narrate/state                      {interrupt_pending, redirect, muted,
+                                              current, reply, ...}
+
+  Piece 5 — Back-and-forth
+    POST /narrate/reply {text}               the operator's reply + SSE
 
 The bubble is a transparent, click-through, topmost layered window (same
 WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOPMOST pattern
@@ -40,6 +54,22 @@ _HISTORY = collections.deque(maxlen=_HISTORY_MAX)  # list of entry dicts
 
 # Auto-hide the bubble this many seconds after the last /narrate or show call.
 AUTO_HIDE_SEC = 8.0
+
+# -----------------------------------------------------------------------------
+# Pieces 3-5 state: voice, interrupt, redirect, reply. Kept module-level so
+# the driving agent (and SSE listeners) can poll via GET /narrate/state.
+# -----------------------------------------------------------------------------
+_CONTROL_LOCK = threading.RLock()
+_MUTED = False
+# INTERRUPT is a cooperative-cancel flag the current task checks between steps.
+_INTERRUPT = {"pending": False, "reason": "", "ts": 0.0}
+_REDIRECT = {"instruction": "", "ts": 0.0}
+_REPLY = {"text": "", "ts": 0.0}
+
+# register_routes stashes the shared state here so /narrate/interrupt can
+# propagate to the global emergency_stop flag (same semantics as
+# /emergency/stop in routes_mouse.py).
+_STATE_REF = None
 
 
 def _agent_from(data):
@@ -495,6 +525,61 @@ def _bubble_hide():
 
 
 # -----------------------------------------------------------------------------
+# Piece 3 helpers: voice TTS reusing routes_voice._speak_text with a graceful
+# silent fallback. Never raises on missing TTS.
+# -----------------------------------------------------------------------------
+def _speak(text, voice=None):
+    """Speak `text` via the existing voice TTS path. Returns:
+
+        {"ok": True, "spoken": bool, "muted"|"silent": True?, "engine"?, ...}
+
+    On missing or broken TTS, returns ok=True with spoken=False (silent
+    fallback — the on-screen bubble still carries the message).
+    """
+    text = str(text or "").strip()
+    if not text:
+        return {"ok": False, "error": "missing 'text'",
+                "code": "MISSING_PARAM", "http": 400}
+    with _CONTROL_LOCK:
+        if _MUTED:
+            return {"ok": True, "spoken": False, "muted": True, "text": text}
+    try:
+        from routes_voice import _speak_engines_available, _speak_text
+    except Exception as exc:
+        return {"ok": True, "spoken": False, "silent": True,
+                "reason": f"voice module unavailable: {type(exc).__name__}"}
+    try:
+        if not _speak_engines_available():
+            return {"ok": True, "spoken": False, "silent": True,
+                    "reason": "no TTS backend configured"}
+        # `voice` is accepted for forward-compat; the current engines
+        # (pyttsx3 / SAPI PowerShell) don't take a voice selector here.
+        result = _speak_text(text)
+        if isinstance(result, dict) and result.get("ok"):
+            return {"ok": True, "spoken": True,
+                    "engine": result.get("engine"), "voice": voice}
+        err = (result or {}).get("error") if isinstance(result, dict) else str(result)
+        return {"ok": True, "spoken": False, "silent": True,
+                "reason": err or "TTS returned not-ok"}
+    except Exception as exc:
+        return {"ok": True, "spoken": False, "silent": True,
+                "reason": f"{type(exc).__name__}: {exc}"}
+
+
+def _speak_async(text, voice=None):
+    """Fire-and-forget wrapper: run _speak on a daemon thread so /narrate/speak
+    returns promptly (pyttsx3/SAPI can block for seconds on long lines)."""
+    def _runner():
+        try:
+            _speak(text, voice=voice)
+        except Exception:
+            pass
+    t = threading.Thread(target=_runner, name="narrator-speak", daemon=True)
+    t.start()
+    return t
+
+
+# -----------------------------------------------------------------------------
 # Routes
 # -----------------------------------------------------------------------------
 
@@ -566,7 +651,135 @@ def route_narrate_bubble():
                         "agent": _BUBBLE_STATE["agent"]})
 
 
+# -----------------------------------------------------------------------------
+# Piece 3 — Voice TTS
+# -----------------------------------------------------------------------------
+
+@narrator_bp.route("/narrate/speak", methods=["POST"])
+def route_narrate_speak():
+    data = _json_body()
+    text = str((data.get("text") if isinstance(data, dict) else "") or "").strip()
+    if not text:
+        return jsonify({"ok": False, "error": "missing 'text'",
+                        "code": "MISSING_PARAM", "http": 400}), 400
+    voice = data.get("voice") if isinstance(data, dict) else None
+    # Run speech off the request thread; engines block for seconds.
+    _speak_async(text, voice=voice)
+    with _CONTROL_LOCK:
+        muted = _MUTED
+    return jsonify({"ok": True, "queued": True, "muted": muted,
+                    "text": text, "voice": voice})
+
+
+@narrator_bp.route("/narrate/mute", methods=["POST"])
+def route_narrate_mute():
+    global _MUTED
+    with _CONTROL_LOCK:
+        _MUTED = True
+    sse_broadcast("narrator_mute", {"muted": True, "ts": time.time()})
+    return jsonify({"ok": True, "muted": True})
+
+
+@narrator_bp.route("/narrate/unmute", methods=["POST"])
+def route_narrate_unmute():
+    global _MUTED
+    with _CONTROL_LOCK:
+        _MUTED = False
+    sse_broadcast("narrator_mute", {"muted": False, "ts": time.time()})
+    return jsonify({"ok": True, "muted": False})
+
+
+# -----------------------------------------------------------------------------
+# Piece 4 — Interrupt / redirect
+# -----------------------------------------------------------------------------
+
+@narrator_bp.route("/narrate/interrupt", methods=["POST"])
+def route_narrate_interrupt():
+    data = _json_body()
+    reason = str((data.get("reason") if isinstance(data, dict) else "") or "")[:500]
+    ts = time.time()
+    with _CONTROL_LOCK:
+        _INTERRUPT["pending"] = True
+        _INTERRUPT["reason"] = reason
+        _INTERRUPT["ts"] = ts
+    # Mirror /emergency/stop semantics so compound/mouse/dragdrop pre-checks
+    # trip on the same flag the driving agent reads.
+    if _STATE_REF is not None:
+        try:
+            setattr(_STATE_REF, "emergency_stop", True)
+        except Exception:
+            pass
+    sse_broadcast("narrator_interrupt", {"reason": reason, "ts": ts})
+    return jsonify({"ok": True, "interrupt_pending": True, "reason": reason,
+                    "ts": ts})
+
+
+@narrator_bp.route("/narrate/redirect", methods=["POST"])
+def route_narrate_redirect():
+    data = _json_body()
+    instruction = str((data.get("instruction") if isinstance(data, dict) else "") or "").strip()
+    if not instruction:
+        return jsonify({"ok": False, "error": "missing 'instruction'",
+                        "code": "MISSING_PARAM", "http": 400}), 400
+    instruction = instruction[:2000]
+    ts = time.time()
+    with _CONTROL_LOCK:
+        _REDIRECT["instruction"] = instruction
+        _REDIRECT["ts"] = ts
+    sse_broadcast("narrator_redirect", {"instruction": instruction, "ts": ts})
+    return jsonify({"ok": True, "redirect": instruction, "ts": ts})
+
+
+@narrator_bp.route("/narrate/state", methods=["GET"])
+def route_narrate_state():
+    with _LOCK:
+        current = dict(_HISTORY[-1]) if _HISTORY else {}
+    with _CONTROL_LOCK:
+        interrupt_pending = bool(_INTERRUPT["pending"])
+        interrupt_reason = _INTERRUPT["reason"]
+        interrupt_ts = _INTERRUPT["ts"]
+        redirect = _REDIRECT["instruction"] or None
+        redirect_ts = _REDIRECT["ts"]
+        muted = _MUTED
+        reply = _REPLY["text"] or None
+        reply_ts = _REPLY["ts"]
+    return jsonify({
+        "ok": True,
+        "interrupt_pending": interrupt_pending,
+        "interrupt_reason": interrupt_reason,
+        "interrupt_ts": interrupt_ts,
+        "redirect": redirect,
+        "redirect_ts": redirect_ts,
+        "muted": muted,
+        "current": current,
+        "reply": reply,
+        "reply_ts": reply_ts,
+    })
+
+
+# -----------------------------------------------------------------------------
+# Piece 5 — Back-and-forth
+# -----------------------------------------------------------------------------
+
+@narrator_bp.route("/narrate/reply", methods=["POST"])
+def route_narrate_reply():
+    data = _json_body()
+    text = str((data.get("text") if isinstance(data, dict) else "") or "").strip()
+    if not text:
+        return jsonify({"ok": False, "error": "missing 'text'",
+                        "code": "MISSING_PARAM", "http": 400}), 400
+    text = text[:2000]
+    ts = time.time()
+    with _CONTROL_LOCK:
+        _REPLY["text"] = text
+        _REPLY["ts"] = ts
+    sse_broadcast("narrator_reply", {"text": text, "ts": ts})
+    return jsonify({"ok": True, "reply": text, "ts": ts})
+
+
 def register_routes(app, state, require_auth):
+    global _STATE_REF
+    _STATE_REF = state
     app.register_blueprint(narrator_bp)
     _wrap_registered_blueprint_routes(app, narrator_bp.name, require_auth)
     state.narrator = {"status": "registered"}

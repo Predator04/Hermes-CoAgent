@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.57] - 2026-12-14
+
+### Added
+
+- Live narrator, pieces 3-5 (built by Claude per `docs/narrator-spec.md`):
+  - Voice TTS: `POST /narrate/speak {text,voice?}` (reuses `routes_voice._speak_text`,
+    silent fallback if no engine), `POST /narrate/mute`, `POST /narrate/unmute`.
+  - Interrupt/redirect: `POST /narrate/interrupt` (cooperative-cancel flag + propagates
+    to `emergency_stop`), `POST /narrate/redirect`, `GET /narrate/state`.
+  - Back-and-forth: `POST /narrate/reply` (the operator's reply + SSE `narrator_reply`).
+
 ## [8.56.56] - 2026-12-14
 
 ### Added
