@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.54] - 2026-12-14
+
+### Fixed
+
+- Second native crash (0xc0000005 "unknown module" access violation, taking the
+  server down on glow start): `glow_border._get_monitors` called
+  `EnumDisplayMonitors` with a `MONITORENUMPROC` callback but no `argtypes`, so
+  ctypes truncated the 64-bit callback pointer and Windows jumped to a garbage
+  address. Bound the full 4-arg signature (same class of bug as the
+  session-monitor fix in 8.56.50).
+
 ## [8.56.53] - 2026-12-14
 
 ### Fixed
