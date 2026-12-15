@@ -36,14 +36,7 @@ _JOB_ID_RE = re.compile(r"^\d{1,10}$")
 
 
 from shared import _windows_only
-def _find_powershell():
-    return (
-        shutil.which("powershell")
-        or shutil.which("powershell.exe")
-        or r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
-    )
-
-
+from shared import _find_powershell
 def _run_ps(script, timeout=20):
     """Run a PowerShell script and return (stdout, stderr, returncode)."""
     ps = _find_powershell()

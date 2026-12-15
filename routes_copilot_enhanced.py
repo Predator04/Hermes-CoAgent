@@ -639,14 +639,7 @@ def _goal_requires_screenshot(goal):
     return bool(re.search(r"\b(screen\s*shot|screenshot|capture|screen|observe|ocr|read)\b", text))
 
 
-def _clamp_int(value, default, minimum, maximum):
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        parsed = default
-    return max(minimum, min(maximum, parsed))
-
-
+from shared import _clamp_int
 def _normalize_steps(raw_steps, max_steps):
     if not isinstance(raw_steps, list):
         raise ValueError("steps must be a list")

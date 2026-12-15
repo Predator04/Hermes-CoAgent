@@ -26,14 +26,7 @@ def _new_recording_id():
     return f"{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
 
 
-def _clamp_int(value, default, minimum, maximum):
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        parsed = default
-    return max(minimum, min(maximum, parsed))
-
-
+from shared import _clamp_int
 def _normalize_region(region):
     if not region:
         return None

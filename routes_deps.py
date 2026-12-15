@@ -63,15 +63,7 @@ TRACKED_DEPS = [
 
 
 from shared import _error
-def _auth_blueprint(bp, require_auth):
-    for endpoint, view_func in list(bp.view_functions.items()):
-        if getattr(view_func, "_hermes_auth_wrapped", False):
-            continue
-        wrapped = require_auth(view_func)
-        wrapped._hermes_auth_wrapped = True
-        bp.view_functions[endpoint] = wrapped
-
-
+from shared import _auth_blueprint
 def _valid_package(package):
     return bool(isinstance(package, str) and 1 <= len(package) <= 160 and PACKAGE_RE.fullmatch(package))
 

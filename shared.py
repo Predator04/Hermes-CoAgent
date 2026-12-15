@@ -7,6 +7,7 @@ import json
 import os
 import queue
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -647,6 +648,36 @@ def _windows_only(detail=None, what=None):
     if detail:
         payload["detail"] = str(detail)[:300]
     return jsonify(payload), 501
+
+
+def _auth_blueprint(bp, require_auth):
+    """Wrap every view function on a blueprint with require_auth (idempotent)."""
+    for endpoint, view_func in list(bp.view_functions.items()):
+        if getattr(view_func, "_hermes_auth_wrapped", False):
+            continue
+        wrapped = require_auth(view_func)
+        wrapped._hermes_auth_wrapped = True
+        bp.view_functions[endpoint] = wrapped
+
+
+def _find_powershell():
+    return (
+        shutil.which("powershell")
+        or shutil.which("powershell.exe")
+        or r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+    )
+
+
+def _find_ffmpeg():
+    return shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
+
+
+def _clamp_int(value, default, minimum, maximum):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    return max(minimum, min(maximum, parsed))
 
 
 def _missing_field(payload_or_name, field=None):

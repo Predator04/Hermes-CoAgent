@@ -110,10 +110,7 @@ def _index_dir(recording_id):
     return INDEX_DIR / _safe_id(recording_id)
 
 
-def _find_ffmpeg():
-    return shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
-
-
+from shared import _find_ffmpeg
 def _run(cmd, timeout=300):
     """Run a subprocess quietly, returning (returncode, stdout, stderr)."""
     kwargs = {"capture_output": True, "text": True, "timeout": timeout}

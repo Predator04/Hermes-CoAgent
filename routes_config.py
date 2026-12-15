@@ -19,15 +19,7 @@ MAX_BACKUPS_PER_FILE = 20
 
 
 from shared import _error
-def _auth_blueprint(bp, require_auth):
-    for endpoint, view_func in list(bp.view_functions.items()):
-        if getattr(view_func, "_hermes_auth_wrapped", False):
-            continue
-        wrapped = require_auth(view_func)
-        wrapped._hermes_auth_wrapped = True
-        bp.view_functions[endpoint] = wrapped
-
-
+from shared import _auth_blueprint
 def _backup_name(path: Path, timestamp=None):
     stamp = timestamp or time.strftime("%Y%m%d-%H%M%S")
     return f"{path.name}.{stamp}.bak"

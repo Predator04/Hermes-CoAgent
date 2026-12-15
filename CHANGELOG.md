@@ -4,6 +4,15 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.39] - 2026-12-14
+
+### Changed
+
+- O3 dedupe batch 3: consolidated 21 more identical helper copies into shared.py —
+  `_auth_blueprint` (×10), `_find_powershell` (×5), `_find_ffmpeg` (×3),
+  `_clamp_int` (×3). Variant implementations (pwsh-first `_find_powershell`,
+  explicit-path `_find_ffmpeg`, and field-arg `_clamp_int`) were left in place.
+
 ## [8.56.38] - 2026-12-14
 
 ### Changed

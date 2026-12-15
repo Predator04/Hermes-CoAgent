@@ -66,14 +66,7 @@ def _as_bool(value, default=False):
     return bool(value)
 
 
-def _clamp_int(value, default, minimum, maximum):
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        parsed = default
-    return max(minimum, min(maximum, parsed))
-
-
+from shared import _clamp_int
 def _safe_json_value(value):
     try:
         json.dumps(value)

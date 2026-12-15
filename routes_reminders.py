@@ -497,15 +497,7 @@ def route_reminders_trigger(reminder_id):
     return jsonify(payload), 200 if ok else 502
 
 
-def _auth_blueprint(bp, require_auth):
-    for endpoint, view_func in list(bp.view_functions.items()):
-        if getattr(view_func, "_hermes_auth_wrapped", False):
-            continue
-        wrapped = require_auth(view_func)
-        wrapped._hermes_auth_wrapped = True
-        bp.view_functions[endpoint] = wrapped
-
-
+from shared import _auth_blueprint
 def register_routes(app, state, require_auth):
     _init_db()
     app.register_blueprint(reminders_bp)

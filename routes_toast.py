@@ -21,15 +21,7 @@ except ImportError:
 
 
 from shared import _error
-def _auth_blueprint(bp, require_auth):
-    for endpoint, view_func in list(bp.view_functions.items()):
-        if getattr(view_func, "_hermes_auth_wrapped", False):
-            continue
-        wrapped = require_auth(view_func)
-        wrapped._hermes_auth_wrapped = True
-        bp.view_functions[endpoint] = wrapped
-
-
+from shared import _auth_blueprint
 def _require_win11toast():
     if HAS_WIN11TOAST:
         return None

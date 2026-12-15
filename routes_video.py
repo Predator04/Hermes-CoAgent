@@ -61,10 +61,7 @@ _MAX_STDERR_LINES = 200
 
 
 from shared import _windows_only
-def _find_ffmpeg():
-    return shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
-
-
+from shared import _find_ffmpeg
 def _clean_stderr(text):
     if not text:
         return ""

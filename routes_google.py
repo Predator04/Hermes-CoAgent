@@ -40,15 +40,7 @@ def _not_configured(detail=None):
     return jsonify(payload), 501
 
 
-def _auth_blueprint(bp, require_auth):
-    for endpoint, view_func in list(bp.view_functions.items()):
-        if getattr(view_func, "_hermes_auth_wrapped", False):
-            continue
-        wrapped = require_auth(view_func)
-        wrapped._hermes_auth_wrapped = True
-        bp.view_functions[endpoint] = wrapped
-
-
+from shared import _auth_blueprint
 def _load_google_libs():
     try:
         from google.auth.transport.requests import Request as GoogleRequest

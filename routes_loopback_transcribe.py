@@ -38,10 +38,7 @@ _STATE_LOCK = threading.Lock()
 _ACTIVE = {"recording": False, "started_at": None, "device": None}
 
 
-def _find_ffmpeg():
-    return shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
-
-
+from shared import _find_ffmpeg
 def _capture_loopback(ffmpeg, device, seconds):
     """Capture `seconds` of loopback audio to a temp WAV.
 

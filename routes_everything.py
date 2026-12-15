@@ -54,14 +54,7 @@ def _find_es():
     return None
 
 
-def _find_powershell():
-    return (
-        shutil.which("powershell")
-        or shutil.which("powershell.exe")
-        or r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
-    )
-
-
+from shared import _find_powershell
 def _clamp_limit(raw):
     try:
         n = int(raw)
