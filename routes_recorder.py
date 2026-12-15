@@ -200,6 +200,25 @@ def _make_callbacks():
 
     lresult = ctypes.c_longlong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
     hook_proc = ctypes.WINFUNCTYPE(lresult, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p)
+    # Without argtypes, ctypes coerces every arg to 32-bit c_int — the 64-bit
+    # hook-proc callback pointers and HINSTANCE/HMODULE handles get truncated,
+    # and Windows calls a garbage address (0xc0000005 access violation). Bind
+    # the full signatures for every hook API used below (the bindings persist
+    # on the shared ctypes.windll.user32/kernel32 function objects).
+    _u32 = ctypes.windll.user32
+    _k32 = ctypes.windll.kernel32
+    _k32.GetModuleHandleW.restype = ctypes.wintypes.HMODULE
+    _u32.SetWindowsHookExW.argtypes = [
+        ctypes.c_int, hook_proc, ctypes.wintypes.HINSTANCE, ctypes.wintypes.DWORD,
+    ]
+    _u32.SetWindowsHookExW.restype = ctypes.wintypes.HHOOK
+    _u32.UnhookWindowsHookEx.argtypes = [ctypes.wintypes.HHOOK]
+    _u32.UnhookWindowsHookEx.restype = ctypes.wintypes.BOOL
+    _u32.CallNextHookEx.argtypes = [
+        ctypes.wintypes.HHOOK, ctypes.c_int,
+        ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM,
+    ]
+    _u32.CallNextHookEx.restype = lresult
 
     def mouse_proc(n_code, w_param, l_param):
         try:

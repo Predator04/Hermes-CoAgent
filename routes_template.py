@@ -127,6 +127,14 @@ def _window_region(window_hint: str):
                     return False   # stop enumeration
             return True
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit _cb callback pointer gets truncated, and Windows calls a
+        # garbage address (0xc0000005 access violation). Bind the signature.
+        user32.EnumWindows.argtypes = [
+            ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p),
+            ctypes.c_void_p,
+        ]
+        user32.EnumWindows.restype = ctypes.c_bool
         user32.EnumWindows(_cb, 0)
         return result[0]
     except Exception:

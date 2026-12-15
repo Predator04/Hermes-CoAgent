@@ -668,6 +668,15 @@ def register_routes(app, state, require_auth):
                 hmonitors.append(hmon)
                 return True
 
+            # Without argtypes, ctypes coerces every arg to 32-bit c_int —
+            # the 64-bit MonitorEnumProc callback pointer gets truncated, and
+            # Windows calls a garbage address (0xc0000005 access violation).
+            # Bind the full signature.
+            ctypes.windll.user32.EnumDisplayMonitors.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(_wt.RECT),
+                MonitorEnumProc, ctypes.c_longlong,
+            ]
+            ctypes.windll.user32.EnumDisplayMonitors.restype = ctypes.c_bool
             ctypes.windll.user32.EnumDisplayMonitors(None, None, MonitorEnumProc(_mon_cb), 0)
 
             monitors = []
@@ -845,6 +854,15 @@ def register_routes(app, state, require_auth):
                 hmonitors.append(hm)
                 return True
 
+            # Without argtypes, ctypes coerces every arg to 32-bit c_int —
+            # the 64-bit MonitorEnumProc callback pointer gets truncated, and
+            # Windows calls a garbage address (0xc0000005 access violation).
+            # Bind the full signature.
+            ctypes.windll.user32.EnumDisplayMonitors.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(_wt.RECT),
+                MonitorEnumProc, ctypes.c_longlong,
+            ]
+            ctypes.windll.user32.EnumDisplayMonitors.restype = ctypes.c_bool
             ctypes.windll.user32.EnumDisplayMonitors(None, None, MonitorEnumProc(_cb), 0)
 
             if monitor_index >= len(hmonitors):
@@ -875,6 +893,14 @@ def register_routes(app, state, require_auth):
             WNDENUMPROC = ctypes.WINFUNCTYPE(
                 ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM
             )
+            # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+            # 64-bit WNDENUMPROC callback pointer gets truncated, and Windows
+            # calls a garbage address (0xc0000005 access violation). Bind the
+            # full signature.
+            ctypes.windll.user32.EnumWindows.argtypes = [
+                WNDENUMPROC, ctypes.wintypes.LPARAM,
+            ]
+            ctypes.windll.user32.EnumWindows.restype = ctypes.c_bool
             ctypes.windll.user32.EnumWindows(WNDENUMPROC(_wcb), 0)
 
             if not windows:

@@ -397,6 +397,12 @@ def _enum_windows_snapshot():
                 pass
             return True
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit enum_proc callback pointer gets truncated, and Windows calls
+        # a garbage address (0xc0000005 access violation). Bind the full
+        # signature.
+        user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
         user32.EnumWindows(enum_proc(cb), 0)
     except Exception as exc:
         _log(f"[triggers] window enum failed: {exc}")
@@ -474,6 +480,16 @@ def _start_window_watcher(trigger_id, config, stop_event):
             if rec is not None:
                 rec.setdefault("_hook_callback", callback)
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit WinEventProcType callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        user32.SetWinEventHook.argtypes = [
+            wintypes.UINT, wintypes.UINT, wintypes.HMODULE,
+            WinEventProcType, wintypes.DWORD, wintypes.DWORD, wintypes.UINT,
+        ]
+        user32.SetWinEventHook.restype = wintypes.HANDLE
+        user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
         hook = user32.SetWinEventHook(
             EVENT_OBJECT_CREATE, EVENT_OBJECT_NAMECHANGE,
             0, callback, 0, 0,

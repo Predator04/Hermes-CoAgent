@@ -495,6 +495,13 @@ def _enumerate_session_windows():
         })
         return True
 
+    # Without argtypes, ctypes coerces every arg to 32-bit c_int — the 64-bit
+    # WNDENUMPROC callback pointer gets truncated, and Windows calls a garbage
+    # address (0xc0000005 access violation). Bind the full signature.
+    user32.EnumWindows.argtypes = [
+        WNDENUMPROC, ctypes.wintypes.LPARAM,
+    ]
+    user32.EnumWindows.restype = ctypes.wintypes.BOOL
     user32.EnumWindows(WNDENUMPROC(_cb), 0)
     for i, wnd in enumerate(windows):
         wnd["z_order"] = i  # EnumWindows enumerates top-most -> bottom-most

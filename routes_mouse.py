@@ -652,6 +652,18 @@ def _focus_chain_step(action):
                     windows.append((hwnd, t, p.value))
             return True
         WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit WNDENUMPROC callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature. (Guarded: test shims swap windll for a plain
+        # object whose EnumWindows is a bound method and cannot bind.)
+        try:
+            ctypes.windll.user32.EnumWindows.argtypes = [
+                WNDENUMPROC, ctypes.wintypes.LPARAM,
+            ]
+            ctypes.windll.user32.EnumWindows.restype = ctypes.wintypes.BOOL
+        except AttributeError:
+            pass
         ctypes.windll.user32.EnumWindows(WNDENUMPROC(_cb), 0)
         matches = []
         for hwnd, t, p in windows:
@@ -1108,6 +1120,18 @@ def register_routes(app, state, require_auth):
                 return True
             WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
             cb = WNDENUMPROC(_enum_cb)
+            # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+            # 64-bit WNDENUMPROC callback pointer gets truncated, and Windows
+            # calls a garbage address (0xc0000005 access violation). Bind the
+            # full signature. (Guarded: test shims swap windll for a plain
+            # object whose EnumWindows is a bound method and cannot bind.)
+            try:
+                user32.EnumWindows.argtypes = [
+                    WNDENUMPROC, ctypes.wintypes.LPARAM,
+                ]
+                user32.EnumWindows.restype = ctypes.wintypes.BOOL
+            except AttributeError:
+                pass
             user32.EnumWindows(cb, 0)
             # EnumWindows enumerates top-most → bottom-most; index == z-order.
             for i, wnd in enumerate(windows):
@@ -1183,6 +1207,18 @@ def register_routes(app, state, require_auth):
                 return True
             WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
             cb = WNDENUMPROC(_enum_cb)
+            # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+            # 64-bit WNDENUMPROC callback pointer gets truncated, and Windows
+            # calls a garbage address (0xc0000005 access violation). Bind the
+            # full signature. (Guarded: test shims swap windll for a plain
+            # object whose EnumWindows is a bound method and cannot bind.)
+            try:
+                ctypes.windll.user32.EnumWindows.argtypes = [
+                    WNDENUMPROC, ctypes.wintypes.LPARAM,
+                ]
+                ctypes.windll.user32.EnumWindows.restype = ctypes.wintypes.BOOL
+            except AttributeError:
+                pass
             ctypes.windll.user32.EnumWindows(cb, 0)
 
             matches = []

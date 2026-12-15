@@ -100,6 +100,13 @@ def _winapi_windows(limit=80):
             return len(wins) < limit
 
         cb = enum_proc(enum_cb)
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit enum_proc callback pointer gets truncated, and Windows calls
+        # a garbage address (0xc0000005 access violation). Bind the signature.
+        ctypes.windll.user32.EnumWindows.argtypes = [
+            enum_proc, ctypes.c_void_p,
+        ]
+        ctypes.windll.user32.EnumWindows.restype = ctypes.c_bool
         ctypes.windll.user32.EnumWindows(cb, 0)
     except Exception:
         pass

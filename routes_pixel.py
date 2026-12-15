@@ -75,6 +75,15 @@ def _monitor_bounds(monitor_index):
             handles.append(hmon)
             return True
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit _MonitorEnumProc callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        ctypes.windll.user32.EnumDisplayMonitors.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_wt.RECT),
+            _MonitorEnumProc, ctypes.c_longlong,
+        ]
+        ctypes.windll.user32.EnumDisplayMonitors.restype = ctypes.c_bool
         ctypes.windll.user32.EnumDisplayMonitors(None, None, _MonitorEnumProc(_cb), 0)
         if monitor_index - 1 < len(handles):
             info = _MONITORINFOEX()

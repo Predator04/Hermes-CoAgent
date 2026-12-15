@@ -1113,6 +1113,15 @@ def _list_monitors():
         return True
 
     try:
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit MONITORENUMPROC callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        user32.EnumDisplayMonitors.argtypes = [
+            wintypes.HDC, ctypes.POINTER(wintypes.RECT),
+            MONITORENUMPROC, wintypes.LPARAM,
+        ]
+        user32.EnumDisplayMonitors.restype = wintypes.BOOL
         user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(_cb), 0)
     except Exception:
         return []

@@ -402,6 +402,14 @@ def _window_title_for_pid(pid: int) -> str:
                     titles.append(buf.value)
             return True
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit _enum callback pointer gets truncated, and Windows calls a
+        # garbage address (0xc0000005 access violation). Bind the signature.
+        ctypes.windll.user32.EnumWindows.argtypes = [
+            ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_ssize_t),
+            ctypes.c_ssize_t,
+        ]
+        ctypes.windll.user32.EnumWindows.restype = ctypes.c_bool
         ctypes.windll.user32.EnumWindows(_enum, 0)
         return titles[0] if titles else ""
     except Exception:

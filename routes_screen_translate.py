@@ -89,6 +89,14 @@ def _monitor_enum():
         hmonitors.append(hmon)
         return True
 
+    # Without argtypes, ctypes coerces every arg to 32-bit c_int — the 64-bit
+    # MonitorEnumProc callback pointer gets truncated, and Windows calls a
+    # garbage address (0xc0000005 access violation). Bind the full signature.
+    ctypes.windll.user32.EnumDisplayMonitors.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(_wt.RECT),
+        MonitorEnumProc, ctypes.c_longlong,
+    ]
+    ctypes.windll.user32.EnumDisplayMonitors.restype = ctypes.c_bool
     if not ctypes.windll.user32.EnumDisplayMonitors(None, None, MonitorEnumProc(_cb), 0):
         raise RuntimeError("EnumDisplayMonitors failed")
 

@@ -109,6 +109,11 @@ def _enum_top_windows_ctypes():
 
         enum_proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         user32.EnumWindows.restype = wintypes.BOOL
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit enum_proc_type callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
 
         def callback(hwnd, _lparam):
             try:

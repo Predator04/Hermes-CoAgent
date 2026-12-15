@@ -93,6 +93,13 @@ def _enum_windows():
     WNDENUMPROC = ctypes.WINFUNCTYPE(
         ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM
     )
+    # Without argtypes, ctypes coerces every arg to 32-bit c_int — the 64-bit
+    # WNDENUMPROC callback pointer gets truncated, and Windows calls a garbage
+    # address (0xc0000005 access violation). Bind the full signature.
+    ctypes.windll.user32.EnumWindows.argtypes = [
+        WNDENUMPROC, ctypes.wintypes.LPARAM,
+    ]
+    ctypes.windll.user32.EnumWindows.restype = ctypes.c_bool
     ctypes.windll.user32.EnumWindows(WNDENUMPROC(_cb), 0)
     return windows
 

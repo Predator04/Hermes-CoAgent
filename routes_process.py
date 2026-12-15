@@ -74,6 +74,12 @@ def _window_titles_by_pid():
                 pass
             return True
 
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit enum_proc_type callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
         user32.EnumWindows(enum_proc_type(callback), 0)
     except Exception:
         pass
@@ -117,6 +123,12 @@ def _snapshot_top_windows():
             except Exception:
                 pass
             return True
+        # Without argtypes, ctypes coerces every arg to 32-bit c_int — the
+        # 64-bit enum_proc_type callback pointer gets truncated, and Windows
+        # calls a garbage address (0xc0000005 access violation). Bind the
+        # full signature.
+        user32.EnumWindows.argtypes = [enum_proc_type, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
         user32.EnumWindows(enum_proc_type(cb), 0)
     except Exception:
         pass
