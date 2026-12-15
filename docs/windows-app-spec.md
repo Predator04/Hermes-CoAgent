@@ -75,12 +75,16 @@ Agent colors (for team view + ghost/presence): `muse` = rainbow, `hermes` = gree
 
 ## 4. Pieces (build 2 at a time)
 
-### Piece 1 — Window shell + chat with Muse
+### Piece 1 — Window shell + chat with Echo
 Native window (frameless with custom titlebar, glassmorphism backdrop), a chat message list
-with streaming, and a pluggable OpenAI-compatible chat backend (Meta Model API first; the
-muse-bridge shared inbox as a fallback).
-**Accept:** open the app → type a message → streamed Muse reply renders. Window resizes,
+with streaming, and a pluggable chat backend — the muse-bridge shared inbox is the PRIMARY
+transport (`POST /inbox/post {text, sender:human}`, then poll `POST /inbox/wait` for
+`sender:echo`), with an OpenAI-compatible adapter kept as a secondary option.
+**Accept:** open the app → type a message → streamed Echo reply renders. Window resizes,
 minimizes, closes cleanly. No CoAgent dependency yet.
+- **Quick mute button:** an always-visible speaker toggle in the titlebar that silences the
+  narrator voice in one click and shows a clear muted state (icon change). Second click
+  unmutes.
 
 ### Piece 2 — CoAgent client + control panel
 Rust/Node CoAgent REST client (token from a settings field, stored locally). A control panel
@@ -97,8 +101,10 @@ live updates via `GET /events` SSE (no polling). Muse's card is "self".
 real time; a second agent claiming updates it within ~1s without a manual refresh.
 
 ### Piece 4 — Voice
-STT (mic → text into the chat box) and TTS (Muse's reply spoken aloud), both toggleable, with
+STT (mic → text into the chat box) and TTS (Echo's reply spoken aloud), both toggleable, with
 the current state persisted. Web Speech API first; Rust whisper.cpp / SAPI as the offline path.
+**Narrator voice:** calm, clear, unhurried — a soothing voice that reads narration without
+sounding robotic or rushed.
 **Accept:** speak → text appears in the input; send → reply is spoken. Mute both directions
 independently. No crash on missing mic/permission.
 
@@ -138,6 +144,9 @@ capture. Re-launching resets the toggle to OFF.
 - **Auth**: CoAgent token + Muse key are local-only (OS keychain / encrypted config), never
   hardcoded, never committed. Private repo for source.
 - **No tkinter / no second overlay system** — overlays stay in CoAgent.
+- **Per-agent colors preserved** — presence/glow/narrator/ghost keep the existing
+  `AGENT_COLORS` (muse/echo = rainbow, hermes = green, claude = blue, human = amber);
+  the app renders them as-is and never recolors them.
 
 ---
 
