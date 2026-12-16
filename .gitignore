@@ -44,3 +44,6 @@ glow_config.json
 
 # Screenshot diff artifacts (runtime captures from /diff/capture, /diff/compare)
 diffs/
+
+# Manual backups (may contain machine-specific paths)
+backups/

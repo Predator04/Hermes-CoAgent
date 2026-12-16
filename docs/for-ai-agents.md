@@ -165,7 +165,7 @@ database — values are strings, and a relay restart wipes it.
 
 ## Example workflows
 
-**Open the display settings on the phone (OnePlus-safe):**
+**Open the display settings on the phone (OEM-safe):**
 1. `android_chain([{"action":"open_settings","key":"display"}, {"action":"dump"}])`
 2. Confirm the foreground shows "Display" / "Display & brightness".
 
