@@ -18,6 +18,51 @@ The MCP bridge is the easiest path: it exposes a curated tool subset and holds
 the CoAgent + Android tokens server-side, so an agent only ever handles its own
 bridge token — no secret exposure.
 
+## Copy-paste MCP config
+
+The bridge is a streamable-HTTP MCP server (JSON-RPC over HTTP with SSE
+streaming). Point any MCP client at it:
+
+```json
+{
+  "mcpServers": {
+    "cohands": {
+      "url": "https://<your-bridge-host>/mcp",
+      "headers": { "Authorization": "Bearer <bridge-token>" }
+    }
+  }
+}
+```
+
+Raw HTTP handshake (no client needed) — initialize, then list tools:
+
+```bash
+curl -s https://<your-bridge-host>/mcp \
+  -H "Authorization: Bearer <bridge-token>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"my-agent","version":"1.0"}}}'
+
+curl -s https://<your-bridge-host>/mcp \
+  -H "Authorization: Bearer <bridge-token>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+```
+
+Each call is JSON-RPC `tools/call` with `{"name": "<tool>", "arguments": {…}}`.
+
+## Getting access (bridge token + device id)
+
+- **Bridge token** — issued by the operator. A new agent asks the operator for a
+  token; the operator generates one, adds it to the bridge's auth, and the
+  agent uses it only as an `Authorization: Bearer` header. The bridge holds the
+  desktop + Android tokens internally, so the agent never receives them.
+- **device_id** — the UUID the CoHands Android app reports when it registers
+  with the relay. Only needed for *direct* relay access (`GET /devices` on the
+  relay, or the app's info screen). Bridge users don't need it — the bridge
+  already knows it.
+
 ## Auth (never leak the inner tokens)
 
 - **Bridge**: `https://<your-bridge-host>/mcp` with
@@ -155,6 +200,8 @@ database — values are strings, and a relay restart wipes it.
 - Send `X-Agent`.
 - Prefer the bridge (no token exposure, no ngrok lag).
 - Respect the `409 AGENT_BUSY` turn-taking (release or wait).
+- When done with the phone, leave it on the Muse chat app and report back in
+  the main chat (don't leave it on a settings/launcher screen).
 
 **Don't**
 - Don't hammer the relay with a tight poll loop (use `timeout=N` long-poll).
