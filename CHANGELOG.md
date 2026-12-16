@@ -8,13 +8,11 @@ all modules and surfaced at the `/version` endpoint).
 
 ### Changed
 
-- **Privacy scrub (public repo):** removed the operator's name ("the operator" →
-  "the operator", and the lowercase `human` agent id → `human`), replaced a
-  hardcoded LAN IP with a placeholder, replaced the bridge domain with
-  `<your-bridge-host>`, and de-branded the phone model. No tokens, keys, emails,
-  device IDs, or WiFi credentials were ever in the repo or its history (verified
-  via `git log -S` across all 1575 commits and all release notes). Added
-  `backups/` to `.gitignore`.
+- **Privacy scrub (public repo):** removed the operator's name (display name and
+  lowercase agent id → `human`), replaced a hardcoded LAN IP with a placeholder,
+  replaced the bridge domain with `<your-bridge-host>`, and de-branded the phone
+  model. No tokens, keys, emails, device IDs, or WiFi credentials were ever in
+  the repo or its history. Added `backups/` to `.gitignore`.
 
 ## [8.56.66] - 2026-12-16
 
