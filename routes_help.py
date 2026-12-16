@@ -17,7 +17,7 @@ def route_help():
     fmt = request.args.get("format", "json")
 
     help_data = {
-        "agent": "Hermes CoAgent",
+        "agent": "CoHands",
         "version": VERSION,
         "description": "Desktop automation agent — control Windows via REST API",
         "error_shape": {

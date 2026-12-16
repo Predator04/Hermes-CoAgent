@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Hermes CoAgent are documented here. Versions follow
+All notable changes to CoHands are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 

@@ -1,6 +1,6 @@
-# AgentHands
+# CoHands
 
-> **AgentHands** (formerly **Hermes CoAgent**) — a local Windows desktop-automation server that gives a *team* of AI agents (Echo, Hermes, Claude) hands on the machine.
+> **CoHands** (formerly **Hermes CoAgent**) — a local Windows desktop-automation server that gives a *team* of AI agents (Echo, Hermes, Claude) hands on the machine.
 
 [![CI — Syntax Check & Compile](https://github.com/Predator04/Hermes-CoAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/Predator04/Hermes-CoAgent/actions/workflows/ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/Predator04/Hermes-CoAgent?style=social)](https://github.com/Predator04/Hermes-CoAgent/stargazers)
@@ -9,7 +9,7 @@
 
 **Local Windows desktop automation REST API server** — gives AI agents full control over mouse, keyboard, screen, windows, processes, browsers, and more through a single Flask HTTP API. Built for Hermes Agent but works with any LLM orchestration layer.
 
-> 📱 **Android companion:** drive a phone the same way (tap/swipe/type/navigate + UI-tree vision) — [AgentHands Android](https://github.com/Predator04/Hermes-CoAgent-Android)
+> 📱 **Android companion:** drive a phone the same way (tap/swipe/type/navigate + UI-tree vision) — [CoHands Android](https://github.com/Predator04/Hermes-CoAgent-Android)
 
 ---
 
