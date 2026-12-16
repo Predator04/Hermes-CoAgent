@@ -874,7 +874,7 @@ def _plan_batch_actions(
     api_key=None,
 ):
     prompt = (
-        "Create a speculative multi-action plan for Hermes CoAgent. Return only JSON with this shape: "
+        "Create a speculative multi-action plan for CoHands. Return only JSON with this shape: "
         '{"reasoning":"short explanation","actions":[{"type":"key/press","data":{"keys":["win","r"]}}]}. '
         "Generate 5-10 actions when the goal needs them, fewer when the goal is small. "
         "Allowed action types: sleep, key/press, key/type, mouse/click, mouse/move, mouse/scroll, "

@@ -153,7 +153,7 @@ def _load_version() -> str:
 
 VERSION = _load_version()
 BUILD = "2026-10-18"
-AGENT_NAME = "Hermes CoAgent"
+AGENT_NAME = "CoHands"
 MACROS_DIR = COAGENT_DIR / "macros"
 SCREENSHOTS_DIR = COAGENT_DIR / "screenshots"
 TUNNEL_LOG = COAGENT_DIR / "tunnel.log"

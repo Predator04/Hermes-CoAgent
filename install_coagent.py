@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""CoAgent Installer — Automated one-command setup for Hermes CoAgent.
+r"""CoAgent Installer — Automated one-command setup for CoHands.
 
 Usage:
   python install_coagent.py                    # Interactive install
@@ -386,7 +386,7 @@ Set WshShell = WScript.CreateObject("WScript.Shell")
 Set Shortcut = WshShell.CreateShortcut("{vbs_shortcut}")
 Shortcut.TargetPath = "{bat_path}"
 Shortcut.WorkingDirectory = "{install_dir}"
-Shortcut.Description = "Hermes CoAgent Desktop Control Server"
+Shortcut.Description = "CoHands Desktop Control Server"
 Shortcut.WindowStyle = 7
 Shortcut.IconLocation = "{install_dir}\\coagent_icon.ico"
 Shortcut.Save
@@ -794,7 +794,7 @@ def cmd_status(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="CoAgent Installer — one-command setup for Hermes CoAgent",
+        description="CoAgent Installer — one-command setup for CoHands",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

@@ -546,7 +546,7 @@ def _run_overlay():
     ex_style = (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST
                 | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
     hwnd = user32.CreateWindowExW(
-        ex_style, class_name, "Hermes CoAgent Cursor Skin", WS_POPUP,
+        ex_style, class_name, "CoHands Cursor Skin", WS_POPUP,
         0, 0, CURSOR_W, CURSOR_H, None, None, hinstance, None,
     )
     if not hwnd:

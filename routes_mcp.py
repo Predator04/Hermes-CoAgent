@@ -326,7 +326,7 @@ def _tools_list(app):
         tools.append({
             "name": row["name"],
             "title": f"CoAgent {path}",
-            "description": f"Call Hermes CoAgent endpoint {method} {path}",
+            "description": f"Call CoHands endpoint {method} {path}",
             "inputSchema": _tool_schema(row),
             "annotations": {
                 "method": method,
@@ -664,10 +664,10 @@ def _initialize_result(params):
         },
         "serverInfo": {
             "name": AGENT_NAME,
-            "title": "Hermes CoAgent MCP Bridge",
+            "title": "CoHands MCP Bridge",
             "version": VERSION,
         },
-        "instructions": "Tools are local Hermes CoAgent desktop automation endpoints. Tool calls are dispatched to the registered Flask route handlers.",
+        "instructions": "Tools are local CoHands desktop automation endpoints. Tool calls are dispatched to the registered Flask route handlers.",
     }
 
 

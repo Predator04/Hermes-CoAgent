@@ -13,7 +13,7 @@ DASHBOARD_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
-<title>Hermes CoAgent Dashboard</title>
+<title>CoHands Dashboard</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#181c24;--panel2:#202632;--text:#f2f5f8;--muted:#9aa5b1;--ok:#42d392;--bad:#ff6b6b;--line:#303846}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif}
@@ -31,7 +31,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:390px;margin:0;background:#090
 </style>
 </head>
 <body>
-<header><h1>Hermes CoAgent</h1><div class="status"><span id="dot" class="dot"></span><span id="summary">connecting</span></div></header>
+<header><h1>CoHands</h1><div class="status"><span id="dot" class="dot"></span><span id="summary">connecting</span></div></header>
 <main>
 <section><h2>Screen</h2><div class="body"><img id="screen" class="screen" alt="screen preview"></div></section>
 <section><h2>Runtime</h2><div class="body"><div id="modules" class="grid"></div></div></section>

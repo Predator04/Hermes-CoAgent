@@ -1787,7 +1787,7 @@ def route_agent_audit():
             except ValueError:
                 rel_paths.append(str(path))
         prompt = (
-            "Audit the following Hermes CoAgent paths with a "
+            "Audit the following CoHands paths with a "
             f"{focus} focus. Prioritize concrete bugs, security issues, "
             "behavior regressions, and missing tests. Lead with findings, "
             "include file and line references when available, and avoid "
@@ -1818,7 +1818,7 @@ def route_agent_plan():
         task = _validate_prompt(data.get("task"), field="task")
         context = _validate_context(data.get("context", ""))
         prompt = (
-            "Create an implementation plan for this Hermes CoAgent task. "
+            "Create an implementation plan for this CoHands task. "
             "Do not modify files. Be specific about files, endpoints, tests, "
             "risks, and verification commands.\n\nTask:\n"
             f"{task}\n\nContext:\n{context}"
@@ -1847,7 +1847,7 @@ def route_agent_implement():
         task = _validate_prompt(data.get("task"), field="task")
         context = _validate_context(data.get("context", ""))
         prompt = (
-            "Implement this Hermes CoAgent task directly in the working "
+            "Implement this CoHands task directly in the working "
             "directory. Apply changes only when they are required, keep the "
             "scope tight, then summarize changed files and verification.\n\n"
             f"Task:\n{task}\n\nContext:\n{context}"

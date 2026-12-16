@@ -47,7 +47,7 @@ setup(
     description="Local Windows desktop automation REST API server",
     long_description=(ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").exists() else "",
     long_description_content_type="text/markdown",
-    author="Hermes CoAgent contributors",
+    author="CoHands contributors",
     url="https://github.com/Predator04/Hermes-CoAgent",
     py_modules=root_modules(),
     install_requires=read_requirements(),

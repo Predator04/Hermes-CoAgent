@@ -58,7 +58,7 @@ def test_capabilities_endpoint():
 
     d = app.test_client().get("/capabilities").get_json()
     assert d["ok"] is True
-    assert d["agent"] == "Hermes CoAgent"
+    assert d["agent"] == "CoHands"
     for cap in ("idempotency_keys", "request_ids", "verification_flags",
                 "standard_error_envelope", "state_diffing_etag",
                 "rate_limit_headers", "wait_for_condition", "structured_ocr",

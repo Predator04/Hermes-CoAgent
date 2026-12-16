@@ -21,7 +21,7 @@ def _app():
 def test_echo_basic():
     d = _app().test_client().get("/echo").get_json()
     assert d["ok"] is True
-    assert d["agent"] == "Hermes CoAgent"
+    assert d["agent"] == "CoHands"
     assert "server_time_epoch" in d
     assert "server_time_utc" in d
     assert isinstance(d["headers"], dict)

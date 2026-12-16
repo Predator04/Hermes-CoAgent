@@ -4,6 +4,17 @@ All notable changes to CoHands are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.68] - 2026-12-16
+
+### Changed
+
+- **CoHands branding (desktop):** renamed the user-facing product name from
+  "Hermes CoAgent" to "CoHands" — the central `AGENT_NAME`, tray tooltip, the
+  Win32 overlay window class names (glow, cursor skin, ghost cursor, narrator,
+  HUD), the "Controlled by …" banner, dashboard/API-docs/onboarding titles, the
+  MCP bridge title/instructions, and the CLI/installer descriptions. Install-dir
+  paths stay "Hermes CoAgent" (functional — the folder hasn't moved yet).
+
 ## [8.56.67] - 2026-12-16
 
 ### Changed

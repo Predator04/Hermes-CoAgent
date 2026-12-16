@@ -343,7 +343,7 @@ def _templates():
                  "position": {"x": 60, "y": 80}, "params": {}},
                 {"id": "a1", "type": "action.telegram_send", "label": "Send hello",
                  "position": {"x": 320, "y": 80},
-                 "params": {"message": "Hello from Hermes CoAgent"}},
+                 "params": {"message": "Hello from CoHands"}},
             ],
             "edges": [{"id": "e1", "source": "t1", "target": "a1"}],
         },

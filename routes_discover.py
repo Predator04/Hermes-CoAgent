@@ -129,7 +129,7 @@ def register_routes(app, state, require_auth):
         manifest = build_manifest(app.url_map)
         return jsonify({
             "ok": True,
-            "agent": "Hermes CoAgent",
+            "agent": "CoHands",
             "version": VERSION,
             "build": BUILD,
             "group_count": len(manifest),
@@ -179,7 +179,7 @@ def register_routes(app, state, require_auth):
         if request.args.get("compact") in ("1", "true", "yes"):
             return jsonify({
                 "ok": True,
-                "agent": "Hermes CoAgent",
+                "agent": "CoHands",
                 "version": VERSION,
                 "capabilities": capabilities,
                 "capability_count": len(capabilities),
@@ -187,7 +187,7 @@ def register_routes(app, state, require_auth):
             })
         return jsonify({
             "ok": True,
-            "agent": "Hermes CoAgent",
+            "agent": "CoHands",
             "version": VERSION,
             "capabilities": capabilities,
             "groups": manifest,

@@ -430,7 +430,7 @@ ONBOARDING_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
-<title>Welcome to Hermes CoAgent</title>
+<title>Welcome to CoHands</title>
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#181c24;--panel2:#202632;--text:#f2f5f8;--muted:#9aa5b1;--accent:#2f7df6;--ok:#42d392;--bad:#ff6b6b;--line:#303846}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,Segoe UI,Arial,sans-serif}
@@ -461,7 +461,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </style>
 </head>
 <body>
-<header><h1>Welcome to Hermes CoAgent</h1></header>
+<header><h1>Welcome to CoHands</h1></header>
 <main>
   <div class="steps">
     <div class="step active" id="s1">1. Access</div>

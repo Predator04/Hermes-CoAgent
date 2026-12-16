@@ -281,7 +281,7 @@ def _run_glow(config, stop_event, token, ready_event):
 
     ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
     hwnd = user32.CreateWindowExW(
-        ex_style, class_name, "Hermes CoAgent Glow", WS_POPUP,
+        ex_style, class_name, "CoHands Glow", WS_POPUP,
         screen_x, screen_y, screen_w, screen_h, None, None, hinstance, None,
     )
     if not hwnd:
@@ -400,7 +400,7 @@ def _get_monitors():
 
 
 def _banner_for_monitor(stop_event, mx, my, mw, mh):
-    """Top banner on one monitor: 'Controlled by Hermes CoAgent' + Stop button."""
+    """Top banner on one monitor: 'Controlled by CoHands' + Stop button."""
     try:
         import tkinter as tk
     except ImportError:

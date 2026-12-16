@@ -293,7 +293,7 @@ def route_help():
                     "desc": desc,
                 })
         return jsonify({
-            "agent": "Hermes CoAgent",
+            "agent": "CoHands",
             "version": VERSION,
             "compact": True,
             "count": len(endpoints),
@@ -352,7 +352,7 @@ def route_echo():
             headers[k] = v
     return jsonify({
         "ok": True,
-        "agent": "Hermes CoAgent",
+        "agent": "CoHands",
         "version": VERSION,
         "request_id": getattr(g, "request_id", None),
         "echo_request_id": request.headers.get("X-Request-Id"),

@@ -17,7 +17,7 @@ teammate_bp = Blueprint("teammate", __name__)
 # --- Agent guide (golden paths / latency rules / pitfalls) ---
 _GUIDE = {
     "version": VERSION,
-    "title": "Hermes CoAgent Agent Guide",
+    "title": "CoHands Agent Guide",
     "note": "Distilled proficiency — use these instead of crawling the full route map.",
     "auth": {"header": "Authorization", "value": "Bearer <token from .token>"},
     "golden_paths": [

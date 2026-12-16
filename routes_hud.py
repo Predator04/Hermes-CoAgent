@@ -314,7 +314,7 @@ def _run_native_hud(config, stop_event, token, ready_event):
     hwnd = user32.CreateWindowExW(
         ex_style,
         class_name,
-        "Hermes CoAgent HUD",
+        "CoHands HUD",
         WS_POPUP,
         x,
         y,

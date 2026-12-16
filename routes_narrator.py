@@ -481,7 +481,7 @@ def _run_bubble(stop_event, refresh_event, ready_event):
 
     # Create once at a nominal size — _paint() resizes/positions per message.
     hwnd = user32.CreateWindowExW(
-        ex_style, class_name, "Hermes CoAgent Narrator", WS_POPUP,
+        ex_style, class_name, "CoHands Narrator", WS_POPUP,
         0, 0, 100, 40, None, None, hinstance, None,
     )
     if not hwnd:

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Optional
 
 
-APP_NAME = "Hermes CoAgent"
+APP_NAME = "CoHands"
 
 def _load_version() -> str:
     """Read version from VERSION file (single source of truth)."""

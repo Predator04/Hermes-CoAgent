@@ -179,7 +179,7 @@ def _progress_step(step):
 def _build_parser():
     parser = argparse.ArgumentParser(
         prog="coagent",
-        description="Run a computer-use goal against a Hermes CoAgent server.",
+        description="Run a computer-use goal against a CoHands server.",
     )
     parser.add_argument("goal", nargs="?", default=None, help="Natural-language goal to run")
     parser.add_argument("--goal", dest="goal_flag", default=None, help="Goal to run (alternative to positional)")

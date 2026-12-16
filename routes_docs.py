@@ -102,7 +102,7 @@ OPENAPI_SPEC = {
             "BearerAuth": {
                 "type": "http",
                 "scheme": "bearer",
-                "description": "Hermes CoAgent bearer token",
+                "description": "CoHands bearer token",
             }
         },
         "schemas": {
@@ -624,7 +624,7 @@ def route_docs():
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hermes CoAgent API Docs</title>
+  <title>CoHands API Docs</title>
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
   <style>
     html, body { margin: 0; padding: 0; background: #f7f7f7; }

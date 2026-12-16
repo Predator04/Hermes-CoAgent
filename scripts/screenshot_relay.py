@@ -204,7 +204,7 @@ class RelayHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Hermes CoAgent screenshot relay")
+    parser = argparse.ArgumentParser(description="CoHands screenshot relay")
     parser.add_argument("--host", default=HOST)
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
