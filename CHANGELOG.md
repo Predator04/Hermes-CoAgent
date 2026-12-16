@@ -4,6 +4,20 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.65] - 2026-12-16
+
+### Changed
+
+- **Cursor V2**: agent cursor skin enlarged to 128px with a color ring at the
+  hot-spot, soft glow + drop shadow, click ripple (left-button down transition),
+  and a fading drag trail. `echo` now maps to a solid "fox" orange (255,140,26)
+  instead of rainbow. The ghost cursor now tracks the real pointer at ~60fps
+  (GetCursorPos) instead of 0.5s steps, and still honors `/ghost/move` +
+  `/ghost/intent` targets.
+- `/help` catalog now documents the presence, cursor, ghost, narrator, glide,
+  `/do`, and `/kb` endpoints (Agent Presence & Cursor + Narrator & Teammate
+  groups).
+
 ## [8.56.64] - 2026-12-14
 
 ### Fixed

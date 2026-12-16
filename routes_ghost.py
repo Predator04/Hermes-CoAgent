@@ -50,6 +50,7 @@ GHOST_RGB = {
     "cyan":    (  0, 200, 255),
     "purple":  (163, 113, 247),
     "amber":   (255, 166,  87),
+    "fox":     (255, 140,  26),
     "white":   (255, 255, 255),
 }
 
@@ -59,6 +60,11 @@ MARKER_X = 32          # marker center within the overlay window
 MARKER_Y = 55
 INTENT_TTL_SEC = 5.0
 
+# How long an explicit /ghost/move or /ghost/intent target "wins" over the
+# real-cursor poll. After this window elapses, the marker falls back to
+# tracking GetCursorPos at 60fps.
+EXPLICIT_TARGET_TTL_SEC = 2.0
+
 _GHOST_LOCK = threading.RLock()
 _GHOST_STATE = {
     "visible": False,
@@ -67,6 +73,7 @@ _GHOST_STATE = {
     "agent": None,
     "intent": None,     # {"action": str, "label": str, "expires_at": float} | None
     "monitor": None,
+    "explicit_target_ts": 0.0,  # time.time() when /ghost/move or /ghost/intent set x,y
 }
 
 _WAKE = threading.Event()
@@ -310,6 +317,14 @@ def _run_overlay():
             ("pt", POINT),
         ]
 
+    class CURSORINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("hCursor", HCURSOR),
+            ("ptScreenPos", POINT),
+        ]
+
     WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HWND, wintypes.UINT, WPARAM, LPARAM)
 
     # Bind full signatures — see the glow_border note: missing argtypes truncates
@@ -343,6 +358,15 @@ def _run_overlay():
     user32.TranslateMessage.restype = wintypes.BOOL
     user32.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
     user32.DispatchMessageW.restype = LRESULT
+    # Polls so the ghost marker tracks the real cursor at 60fps. Full binds
+    # required -- missing restype on GetAsyncKeyState truncates the high bit,
+    # and missing argtypes on GetCursorPos / GetCursorInfo corrupts the out ptr.
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.GetCursorInfo.argtypes = [ctypes.POINTER(CURSORINFO)]
+    user32.GetCursorInfo.restype = wintypes.BOOL
     kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     kernel32.GetModuleHandleW.restype = HINSTANCE
     gdi32.CreateCompatibleDC.argtypes = [HDC]
@@ -424,7 +448,9 @@ def _run_overlay():
         user32.ShowWindow(hwnd, SW_HIDE)
         cur_visible = False
         last_key = None
+        last_pos = (None, None)
         msg = MSG()
+        pt = POINT()
         _console("[ghost] overlay thread started")
 
         while True:
@@ -438,6 +464,7 @@ def _run_overlay():
                     _GHOST_STATE["intent"] = None
                     intent = None
                 agent = _GHOST_STATE.get("agent")
+                explicit_ts = float(_GHOST_STATE.get("explicit_target_ts", 0.0) or 0.0)
                 snap = {
                     "visible": bool(_GHOST_STATE["visible"]),
                     "x": int(_GHOST_STATE["x"]),
@@ -451,26 +478,38 @@ def _run_overlay():
             snap["active"] = _is_active(snap["agent"], _presence_holder())
 
             if snap["visible"]:
+                # Follow the REAL cursor at 60fps once an explicit /ghost/move
+                # or /ghost/intent target has gone stale (>2s old). Fresh
+                # explicit target wins — otherwise the marker is glued 1:1 to
+                # the real pointer (including through /mouse/glide's
+                # SetCursorPos ticks).
+                if (time.time() - explicit_ts) >= EXPLICIT_TARGET_TTL_SEC:
+                    if user32.GetCursorPos(ctypes.byref(pt)):
+                        snap["x"] = int(pt.x)
+                        snap["y"] = int(pt.y)
                 rgb = _agent_color_rgb(snap["agent"])
                 intent_key = None
                 if snap["intent"] and snap["active"]:
                     intent_key = (snap["intent"].get("action"), snap["intent"].get("label"))
-                key = (snap["x"], snap["y"], snap["agent"], rgb, intent_key, snap["active"])
+                key = (snap["agent"], rgb, intent_key, snap["active"])
+                pos = (snap["x"], snap["y"])
                 if key != last_key:
                     img = _render_overlay(snap["agent"], rgb, snap["intent"], active=snap["active"])
                     data = _premultiplied_bgra(img)
                     ctypes.memmove(bits, data, len(data))
+                    last_key = key
+                if key != last_key or pos != last_pos:
                     dst.x = snap["x"] - MARKER_X
                     dst.y = snap["y"] - MARKER_Y
-                    if not user32.UpdateLayeredWindow(
+                    if user32.UpdateLayeredWindow(
                         hwnd, screen_dc, ctypes.byref(dst), ctypes.byref(size),
                         mem_dc, ctypes.byref(src), 0, ctypes.byref(blend), ULW_ALPHA,
                     ):
+                        last_pos = pos
+                    else:
                         # Transient failure (e.g. DC lost) — don't tear down,
                         # just retry on the next tick.
-                        last_key = None
-                    else:
-                        last_key = key
+                        last_pos = (None, None)
                 if not cur_visible:
                     user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
                     cur_visible = True
@@ -479,8 +518,11 @@ def _run_overlay():
                     user32.ShowWindow(hwnd, SW_HIDE)
                     cur_visible = False
                     last_key = None
+                    last_pos = (None, None)
 
-            _WAKE.wait(timeout=0.5)
+            # ~60fps while visible so the marker tracks the real cursor with
+            # no step-stop-step lag; longer idle sleep when hidden.
+            _WAKE.wait(timeout=0.016 if snap["visible"] else 0.5)
             _WAKE.clear()
     finally:
         if old_bitmap:
@@ -549,7 +591,8 @@ def route_ghost_move():
     with _GHOST_LOCK:
         prev_visible = _GHOST_STATE["visible"]
         _GHOST_STATE.update(x=x, y=y, agent=agent, monitor=monitor,
-                            visible=True, intent=None)
+                            visible=True, intent=None,
+                            explicit_target_ts=time.time())
         payload = _ghost_state_payload_locked()
     _ensure_overlay()
     _WAKE.set()
@@ -578,7 +621,8 @@ def route_ghost_intent():
               "expires_at": time.time() + INTENT_TTL_SEC}
     with _GHOST_LOCK:
         prev_visible = _GHOST_STATE["visible"]
-        _GHOST_STATE.update(x=x, y=y, agent=agent, visible=True, intent=intent)
+        _GHOST_STATE.update(x=x, y=y, agent=agent, visible=True, intent=intent,
+                            explicit_target_ts=time.time())
         payload = _ghost_state_payload_locked()
     _ensure_overlay()
     _WAKE.set()

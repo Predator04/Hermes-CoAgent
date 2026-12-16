@@ -187,12 +187,37 @@ def test_routes_enforce_auth(monkeypatch):
 
 
 def test_agent_color_mapping():
-    # muse->rainbow slot, hermes->green, claude->blue, human->amber
+    # muse->rainbow slot, hermes->green, claude->blue, human->amber,
+    # echo->fox (Cursor V2 added the warm orange slot).
     assert routes_ghost._agent_color_rgb("muse") == routes_ghost.GHOST_RGB["rainbow"]
     assert routes_ghost._agent_color_rgb("hermes") == routes_ghost.GHOST_RGB["green"]
     assert routes_ghost._agent_color_rgb("claude") == routes_ghost.GHOST_RGB["blue"]
     assert routes_ghost._agent_color_rgb("human") == routes_ghost.GHOST_RGB["amber"]
+    assert routes_ghost._agent_color_rgb("echo") == routes_ghost.GHOST_RGB["fox"]
     assert routes_ghost._agent_color_rgb(None) == routes_ghost.GHOST_RGB["rainbow"]
+
+
+def test_fox_rgb_is_warm_orange():
+    assert routes_ghost.GHOST_RGB["fox"] == (255, 140, 26)
+
+
+def test_move_stamps_explicit_target_ts(monkeypatch):
+    # Cursor V2: /ghost/move + /ghost/intent stamp an "explicit target" ts;
+    # the overlay loop uses it to decide whether to follow the real cursor.
+    client = _client(monkeypatch)
+    before = routes_ghost._GHOST_STATE.get("explicit_target_ts", 0.0)
+    client.post("/ghost/move", json={"x": 1, "y": 2, "agent": "muse"})
+    after = routes_ghost._GHOST_STATE.get("explicit_target_ts", 0.0)
+    assert after > before
+
+
+def test_intent_stamps_explicit_target_ts(monkeypatch):
+    client = _client(monkeypatch)
+    before = routes_ghost._GHOST_STATE.get("explicit_target_ts", 0.0)
+    client.post("/ghost/intent", json={"x": 1, "y": 2, "action": "click",
+                                        "label": "x", "agent": "muse"})
+    after = routes_ghost._GHOST_STATE.get("explicit_target_ts", 0.0)
+    assert after > before
 
 
 def test_sse_broadcast_uses_shared(monkeypatch):

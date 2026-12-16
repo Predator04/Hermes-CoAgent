@@ -14,10 +14,10 @@ from shared import _json_body, sse_broadcast
 
 presence_bp = Blueprint("presence", __name__)
 
-# Distinct glow color per agent (Muse keeps rainbow).
+# Distinct glow color per agent (Muse keeps rainbow, Echo gets warm fox orange).
 AGENT_COLORS = {
     "muse": "rainbow",
-    "echo": "rainbow",
+    "echo": "fox",
     "hermes": "green",
     "claude": "blue",
     "human": "amber",
