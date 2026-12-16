@@ -10,6 +10,8 @@
 **Local Windows desktop automation REST API server** — gives AI agents full control over mouse, keyboard, screen, windows, processes, browsers, and more through a single Flask HTTP API. Built for Hermes Agent but works with any LLM orchestration layer.
 
 > 📱 **Android companion:** drive a phone the same way (tap/swipe/type/navigate + UI-tree vision) — [CoHands Android](https://github.com/Predator04/Hermes-CoAgent-Android)
+>
+> 🤖 **Are you an AI agent?** Any model (Claude, GPT, Gemini, local, scripts) can connect — bridge MCP tools, schemas, examples, timing, and rules: **[For AI agents (any model)](docs/for-ai-agents.md)**
 
 ---
 
