@@ -531,6 +531,18 @@ def _note_agent_activity(resp):
                 note_activity(color=getattr(g, "agent_color", None))
             except Exception:
                 pass
+            # Also show the agent cursor skin while an agent drives (mirrors the
+            # glow). Skip "unknown" (no X-Agent = a legacy helper/script) and
+            # "human" (the operator's own input) so only a declared agent swaps the
+            # cursor. The skin's idle watchdog restores the operator's cursor when the
+            # agent stops driving.
+            try:
+                agent = getattr(g, "agent", None)
+                if agent and agent not in ("unknown", "human"):
+                    import routes_cursor_skin
+                    routes_cursor_skin.note_activity(agent)
+            except Exception:
+                pass
     return resp
 
 

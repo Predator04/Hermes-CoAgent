@@ -4,6 +4,17 @@ All notable changes to Hermes CoAgent are documented here. Versions follow
 `MAJOR.MINOR.PATCH`; every published change bumps `VERSION` (read at runtime by
 all modules and surfaced at the `/version` endpoint).
 
+## [8.56.66] - 2026-12-16
+
+### Fixed
+
+- **Cursor skin now shows while an agent drives** — it was only activating on a
+  presence claim, so the bridge driving as `echo` (no claim) never swapped
+  the operator's cursor. The central activity hook now calls
+  `routes_cursor_skin.note_activity(agent)` alongside the glow, and a new idle
+  watchdog restores the operator's cursor ~8s after the agent stops driving. Skips
+  `unknown` (no X-Agent) and `human`.
+
 ## [8.56.65] - 2026-12-16
 
 ### Changed

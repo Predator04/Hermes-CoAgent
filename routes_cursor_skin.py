@@ -744,6 +744,46 @@ def status():
         }
 
 
+_LAST_ACTIVITY = [0.0]
+_ACTIVITY_WATCHDOG = None
+ACTIVITY_IDLE_TIMEOUT = 8.0  # seconds of no agent activity before the operator's cursor returns
+
+
+def note_activity(agent):
+    """Stamp agent activity and keep the agent cursor skin visible while the
+    agent drives — mirrors glow_border.note_activity. Activates the skin for
+    ``agent`` on first activity, and a watchdog restores the operator's cursor after
+    the agent goes idle (no claim/release round-trip needed)."""
+    with _SKIN_LOCK:
+        _LAST_ACTIVITY[0] = time.time()
+    activate(agent)
+    _ensure_activity_watchdog()
+
+
+def _ensure_activity_watchdog():
+    global _ACTIVITY_WATCHDOG
+    with _SKIN_LOCK:
+        if _ACTIVITY_WATCHDOG is not None and _ACTIVITY_WATCHDOG.is_alive():
+            return
+
+    def _watch():
+        while True:
+            time.sleep(2.0)
+            with _SKIN_LOCK:
+                enabled = _SKIN_STATE["enabled"]
+                idle = time.time() - _LAST_ACTIVITY[0]
+            if not enabled:
+                break
+            if idle >= ACTIVITY_IDLE_TIMEOUT:
+                deactivate()
+                break
+
+    _ACTIVITY_WATCHDOG = threading.Thread(target=_watch,
+                                          name="cursor-skin-activity-watchdog",
+                                          daemon=True)
+    _ACTIVITY_WATCHDOG.start()
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
