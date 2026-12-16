@@ -1,4 +1,6 @@
-# Hermes CoAgent
+# AgentHands
+
+> **AgentHands** (formerly **Hermes CoAgent**) — a local Windows desktop-automation server that gives a *team* of AI agents (Echo, Hermes, Claude) hands on the machine.
 
 [![CI — Syntax Check & Compile](https://github.com/Predator04/Hermes-CoAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/Predator04/Hermes-CoAgent/actions/workflows/ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/Predator04/Hermes-CoAgent?style=social)](https://github.com/Predator04/Hermes-CoAgent/stargazers)
@@ -7,7 +9,27 @@
 
 **Local Windows desktop automation REST API server** — gives AI agents full control over mouse, keyboard, screen, windows, processes, browsers, and more through a single Flask HTTP API. Built for Hermes Agent but works with any LLM orchestration layer.
 
-> 📱 **Android companion:** drive a phone the same way (tap/swipe/type/navigate + UI-tree vision) — [Hermes CoAgent Android](https://github.com/Predator04/Hermes-CoAgent-Android)
+> 📱 **Android companion:** drive a phone the same way (tap/swipe/type/navigate + UI-tree vision) — [AgentHands Android](https://github.com/Predator04/Hermes-CoAgent-Android)
+
+---
+
+## How the AI team uses it
+
+Three agents cooperate over this one server, each with its own role and its own
+on-screen presence:
+
+- **Echo** (Meta Muse) — drives the desktop remotely through a [MCP bridge](https://<your-bridge-host>/mcp) that proxies a curated tool subset, and drives the Android phone through `android_*` bridge tools (~70–195 ms round-trip vs ~1 s through ngrok). Fox-orange cursor.
+- **Hermes** — the operator's primary agent: builds, deploys, and live-verifies features; green cursor.
+- **Claude** — the build/audit agent (via Claude Code CLI): writes code and runs correctness reviews; blue cursor.
+
+Coordination is enforced by **presence** (turn-taking: only the current holder's
+cursor renders at full color), and each agent's actions are visualized by a
+**per-agent cursor skin** (colored ring + glow + drop shadow + click ripple +
+drag trail), the **narrator** bubble, and a **ghost cursor** that shows intent
+before a click. Agents **cross-review** each other's code and live-tests. A
+shared settings map (relay `/settings`) lets every agent read/write the same
+small key/value store. The cursor is being upgraded to track the real pointer
+1:1 at 60 fps (see `docs/cursor-v2-spec.md` — in progress).
 
 ---
 
