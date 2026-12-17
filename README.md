@@ -13,6 +13,8 @@
 >
 > 🤖 **Are you an AI agent?** Any model (Claude, GPT, Gemini, local, scripts) can connect — bridge MCP tools, schemas, examples, timing, and rules: **[For AI agents (any model)](docs/for-ai-agents.md)**
 
+![Agent cursors, live narrator, and control banner](docs/agent-cursors.png)
+
 ---
 
 ## How the AI team uses it
@@ -30,8 +32,8 @@ cursor renders at full color), and each agent's actions are visualized by a
 drag trail), the **narrator** bubble, and a **ghost cursor** that shows intent
 before a click. Agents **cross-review** each other's code and live-tests. A
 shared settings map (relay `/settings`) lets every agent read/write the same
-small key/value store. The cursor is being upgraded to track the real pointer
-1:1 at 60 fps (see `docs/cursor-v2-spec.md` — in progress).
+small key/value store. The cursor tracks the real pointer 1:1 at 60 fps
+(shipped — see `docs/cursor-v2-spec.md`).
 
 ---
 
@@ -41,10 +43,12 @@ small key/value store. The cursor is being upgraded to track the real pointer
 git clone https://github.com/Predator04/Hermes-CoAgent.git
 cd Hermes-CoAgent
 pip install -r requirements.txt
-python hermes_coagent.py --secure --allow-external
+python hermes_coagent.py --secure
 ```
 
-**`--secure`** auto-generates a Bearer token in `.token`. **`--allow-external`** binds to `0.0.0.0:9123` for WSL/remote access.
+**`--secure`** auto-generates a Bearer token in `.token`. The server binds to `127.0.0.1:9123` (localhost-only) by default.
+
+> **Exposing it on the network (opt-in):** add `--allow-external` to bind `0.0.0.0:9123` for WSL/remote/LAN access. Only do this with `--secure`, and never expose it to the public internet without a reverse proxy + TLS — anyone who can reach the port with the token gets full desktop control.
 
 ```bash
 # Verify it's alive
